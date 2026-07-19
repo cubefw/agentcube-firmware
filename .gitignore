@@ -1,0 +1,8 @@
+.pio/
+.vscode/
+*.bin
+*.elf
+*.map
+.DS_Store
+__pycache__/
+data/config.json
