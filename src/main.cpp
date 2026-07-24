@@ -32,6 +32,7 @@
 #include "web/Api.h"
 #include "web/StreamServer.h"
 #include "ntp/NTPClient.h"
+#include "weather/WeatherService.h"
 #include "boot/RescueMode.h"
 #include <array>
 
@@ -178,6 +179,7 @@ void setup() {
 
     // Binary frame stream (ACSP) — high-FPS path for Doom / video
     StreamServer::begin();
+    WeatherService::begin();
 
     // enable watchdog before going to loop()
     // 2 seconds should be way more than the main loop needs to do stuff
@@ -200,7 +202,7 @@ void loop() {
         webserver->handleClient();
     }
 
-    // Pump ACSP hard while a streamer is connected (SPI+WiFi bound)
+    // Always service TCP (client may be idle); pump harder while frames flowing
     if (StreamServer::clientConnected() || StreamServer::active()) {
         for (int i = 0; i < 12; i++) {
             StreamServer::loop();
@@ -214,8 +216,34 @@ void loop() {
         ntpClient->loop();
     }
 
-    // Skip GIF/UI refresh while ACSP is actively painting (avoids tearing)
-    if (!StreamServer::active()) {
+    WeatherService::loop();
+
+    // After 5s without frames → home (clock + weather + IP)
+    static bool streamWasActive = false;
+    static unsigned long lastHomeRedrawMs = 0;
+    const bool streamActive = StreamServer::active();
+    auto homeIp = []() -> String {
+        if (wifiManager != nullptr) {
+            return wifiManager->getIP().toString();
+        }
+        return String("0.0.0.0");
+    };
+
+    if (streamWasActive && !streamActive) {
+        DisplayManager::drawHomeScreen(homeIp());
+        lastHomeRedrawMs = millis();
+        Logger::info("Stream idle → home screen", "Global");
+    }
+    streamWasActive = streamActive;
+
+    // Refresh home every 30s while idle (clock); immediately when weather updates
+    if (!streamActive) {
+        const unsigned long nowHome = millis();
+        const bool wxUpd = WeatherService::takeUpdated();
+        if (wxUpd || (nowHome - lastHomeRedrawMs >= 30000UL)) {
+            DisplayManager::drawHomeScreen(homeIp());
+            lastHomeRedrawMs = nowHome;
+        }
         DisplayManager::update();
     }
 

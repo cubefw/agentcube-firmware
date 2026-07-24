@@ -27,6 +27,9 @@
 #include "display/DisplayManager.h"
 #include "config/ConfigManager.h"
 #include "display/Gif.h"
+#include "weather/WeatherService.h"
+#include <ctime>
+#include <cstdio>
 
 static Gif* g_gif = nullptr;
 
@@ -562,43 +565,81 @@ auto DisplayManager::setRotation(uint8_t rotation, String currentIP) -> void {
 }
 
 /**
- * @brief Draw the startup screen on the LCD
- *
- * @return void
+ * @brief Boot: splash 3s (name+version), then clock/weather home
  */
 auto DisplayManager::drawStartup(String currentIP) -> void {
-    int constexpr rgbDelayMs = 1000;
+    drawSplash();
+    delay(3000);
+    drawHomeScreen(currentIP);
+    Logger::info("Startup complete", "DisplayManager");
+}
 
-    g_lcd.fillScreen(LCD_RED);
-    delay(rgbDelayMs);
-    g_lcd.fillScreen(LCD_GREEN);
-    delay(rgbDelayMs);
-    g_lcd.fillScreen(LCD_BLUE);
-    delay(rgbDelayMs);
-
+auto DisplayManager::drawSplash() -> void {
+    constexpr uint16_t ACCENT = 0x07FF;
     g_lcd.fillScreen(LCD_BLACK);
-
-    int constexpr titleY = 10;
-    int constexpr fontSize = 2;
-
-    DisplayManager::drawTextWrapped(DISPLAY_PADDING, titleY, "GeekMagic Open Firmware", fontSize, LCD_WHITE, LCD_BLACK,
-                                    false);
-    DisplayManager::drawTextWrapped(DISPLAY_PADDING, titleY + THREE_LINES_SPACE, String(PROJECT_VER_STR), fontSize,
-                                    LCD_WHITE, LCD_BLACK, false);
-    DisplayManager::drawTextWrapped(DISPLAY_PADDING, (titleY + THREE_LINES_SPACE + TWO_LINES_SPACE), "IP: " + currentIP,
-                                    fontSize, LCD_WHITE, LCD_BLACK, false);
-
-    const int16_t box = 40;
-    const int16_t gap = 20;
-    const int16_t boxY = titleY + (THREE_LINES_SPACE * 2) + ONE_LINE_SPACE;
-
-    g_lcd.fillRect(DISPLAY_PADDING, boxY, box, box, LCD_RED);
-    g_lcd.fillRect((int16_t)(DISPLAY_PADDING + box + gap), boxY, box, box, LCD_GREEN);
-    g_lcd.fillRect((int16_t)(DISPLAY_PADDING + (box + gap) * 2), boxY, box, box, LCD_BLUE);
-
+    g_lcd.fillRect(0, 0, LCD_W, 4, ACCENT);
+    DisplayManager::drawTextWrapped(DISPLAY_PADDING, 70, "AgentCube", 3, ACCENT, LCD_BLACK, false);
+    DisplayManager::drawTextWrapped(DISPLAY_PADDING, 110, "Framework", 2, LCD_WHITE, LCD_BLACK, false);
+    DisplayManager::drawTextWrapped(DISPLAY_PADDING, 150, String("v") + PROJECT_VER_STR, 2, 0xC618, LCD_BLACK, false);
+    g_lcd.fillRect(0, LCD_H - 4, LCD_W, 4, ACCENT);
     yield();
+}
 
-    Logger::info("Startup screen drawn", "DisplayManager");
+/**
+ * Idle home: large clock, city weather (today + tomorrow), IP footer.
+ */
+auto DisplayManager::drawHomeScreen(const String& currentIP) -> void {
+    constexpr uint16_t ACCENT = 0x07FF;
+    constexpr uint16_t DIM = 0xC618;
+    g_lcd.fillScreen(LCD_BLACK);
+    g_lcd.fillRect(0, 0, LCD_W, 3, ACCENT);
+
+    // --- Clock ---
+    time_t now = time(nullptr);
+    char timeBuf[16] = "--:--";
+    char dateBuf[24] = "";
+    if (now > 1600000000L) {
+        struct tm* tm_info = localtime(&now);
+        snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d", tm_info->tm_hour, tm_info->tm_min);
+        static const char* WD[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+        snprintf(dateBuf, sizeof(dateBuf), "%s %02d/%02d", WD[tm_info->tm_wday % 7], tm_info->tm_mday,
+                 tm_info->tm_mon + 1);
+    }
+    // size 5 ≈ 30px tall; center-ish
+    DisplayManager::drawTextWrapped(28, 18, timeBuf, 5, LCD_WHITE, LCD_BLACK, false);
+    if (dateBuf[0] != '\0') {
+        DisplayManager::drawTextWrapped(DISPLAY_PADDING, 78, dateBuf, 2, DIM, LCD_BLACK, false);
+    }
+
+    // --- Weather ---
+    int y = 110;
+    const char* city = WeatherService::city();
+    if (city != nullptr && city[0] != '\0') {
+        DisplayManager::drawTextWrapped(DISPLAY_PADDING, y, city, 2, ACCENT, LCD_BLACK, false);
+        y += 24;
+    } else {
+        DisplayManager::drawTextWrapped(DISPLAY_PADDING, y, "Set city in admin", 2, DIM, LCD_BLACK, false);
+        y += 24;
+    }
+
+    if (WeatherService::hasData()) {
+        char line[40];
+        snprintf(line, sizeof(line), "Now  %.0fC  %s", static_cast<double>(WeatherService::todayTempC()),
+                 WeatherService::wmoLabel(WeatherService::todayCode()));
+        DisplayManager::drawTextWrapped(DISPLAY_PADDING, y, line, 2, LCD_WHITE, LCD_BLACK, false);
+        y += 24;
+        snprintf(line, sizeof(line), "Tmr  %.0f-%.0fC  %s", static_cast<double>(WeatherService::tomorrowMinC()),
+                 static_cast<double>(WeatherService::tomorrowMaxC()),
+                 WeatherService::wmoLabel(WeatherService::tomorrowCode()));
+        DisplayManager::drawTextWrapped(DISPLAY_PADDING, y, line, 2, LCD_GREEN, LCD_BLACK, false);
+    } else {
+        DisplayManager::drawTextWrapped(DISPLAY_PADDING, y, WeatherService::status(), 2, DIM, LCD_BLACK, false);
+    }
+
+    // --- IP footer (small but readable: size 2) ---
+    DisplayManager::drawTextWrapped(DISPLAY_PADDING, LCD_H - 28, currentIP, 2, DIM, LCD_BLACK, false);
+    g_lcd.fillRect(0, LCD_H - 3, LCD_W, 3, ACCENT);
+    yield();
 }
 
 /**

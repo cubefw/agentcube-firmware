@@ -73,6 +73,17 @@ hr{border:0;border-top:1px solid #333;margin:.5rem 0}
 </section>
 </details>
 
+<details open>
+<summary>Weather / City</summary>
+<section>
+<label>City name</label>
+<input id=city placeholder="Lisbon / Moscow / Porto">
+<button type=button id=citySave>Save city</button>
+<pre class=list id=wxBox></pre>
+<p class=msg id=wxMsg></p>
+</section>
+</details>
+
 <details>
 <summary>Time (NTP)</summary>
 <section>
@@ -136,12 +147,20 @@ async function refresh(){
     const w=await api('/api/v1/wifi/status');
     const n=await api('/api/v1/ntp/status').catch(()=>({}));
     const r=await api('/api/v1/display/rotation').catch(()=>({}));
+    const wx=await api('/api/v1/weather/status').catch(()=>({}));
+    const wc=await api('/api/v1/weather/config').catch(()=>({}));
+    if(wc.city)$('city').value=wc.city;
     $('statusBox').textContent=
       'wifi: '+(w.connected?'up':'down')+'\n'+
       'ssid: '+(w.ssid||'-')+'\n'+
       'ip: '+(w.ip||'-')+'\n'+
+      'city: '+(wc.city||'-')+'\n'+
       'rot: '+(r.rotation??'-')+'\n'+
       'ntp: '+(n.lastStatus||n.lastOk||'-');
+    $('wxBox').textContent=
+      'status: '+(wx.status||'-')+'\n'+
+      'now: '+(wx.has_data?(wx.today_temp+'C '+wx.today_label):'-')+'\n'+
+      'tmr: '+(wx.has_data?(wx.tomorrow_min+'-'+wx.tomorrow_max+'C '+wx.tomorrow_label):'-');
   }catch(e){$('statusBox').textContent='API: '+e.message}
   try{await loadGifs()}catch(e){}
 }
@@ -184,6 +203,15 @@ $('wifiConn').onclick=async()=>{
 };
 $('rotSet').onclick=async()=>{
   try{await api('/api/v1/display/rotation',{method:'POST',json:{rotation:+$('rot').value}});setMsg($('rotMsg'),'ok',1)}catch(e){setMsg($('rotMsg'),e.message,0)}
+};
+$('citySave').onclick=async()=>{
+  try{
+    const city=$('city').value.trim();
+    if(!city)return setMsg($('wxMsg'),'enter city',0);
+    const j=await api('/api/v1/weather/config',{method:'POST',json:{city}});
+    setMsg($('wxMsg'),'saved '+(j.city||city)+' — fetching…',1);
+    setTimeout(refresh,2500);
+  }catch(e){setMsg($('wxMsg'),e.message,0)}
 };
 $('ntpSet').onclick=async()=>{
   try{await api('/api/v1/ntp/config',{method:'POST',json:{ntp_server:$('ntp').value||'pool.ntp.org'}});setMsg($('ntpMsg'),'saved',1)}catch(e){setMsg($('ntpMsg'),e.message,0)}

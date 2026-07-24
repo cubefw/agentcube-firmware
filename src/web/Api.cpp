@@ -27,6 +27,7 @@
 #include "web/StreamServer.h"
 #include "web/StreamProtocol.h"
 #include "display/DisplayManager.h"
+#include "weather/WeatherService.h"
 
 #include "config/ConfigManager.h"
 #include "wireless/WiFiManager.h"
@@ -126,6 +127,11 @@ void registerApiEndpoints(Webserver* webserver) {
 
     // ACSP binary stream discovery / stats
     webserver->raw().on("/api/v1/stream/info", HTTP_GET, [webserver]() { handleStreamInfo(webserver); });
+
+    // Weather / city for home screen
+    webserver->raw().on("/api/v1/weather/config", HTTP_GET, [webserver]() { handleWeatherConfigGet(webserver); });
+    webserver->raw().on("/api/v1/weather/config", HTTP_POST, [webserver]() { handleWeatherConfigSet(webserver); });
+    webserver->raw().on("/api/v1/weather/status", HTTP_GET, [webserver]() { handleWeatherStatus(webserver); });
 
     // @openapi {post} /ota/fw version=v1 group=OTA summary="Upload firmware (OTA)" requiresAuth=true
     // requestBody=multipart/form-data responses=200:application/json,401:application/json
@@ -2083,10 +2089,89 @@ void handleStreamInfo(Webserver* webserver) {
     doc["note"] = "TCP: one long-lived connection, send AcspHeader + RGB565 payload. Server blits row-by-row (480B RAM). Prefer full-frame or large strips over HTTP /draw/frame.";
     doc["client_connected"] = StreamServer::clientConnected();
     doc["active"] = StreamServer::active();
+    doc["idle_ms"] = 5000;
     doc["frames"] = StreamServer::framesReceived();
     doc["bytes"] = StreamServer::bytesReceived();
     doc["fps_x10"] = StreamServer::lastFpsX10();
     doc["heap"] = ESP.getFreeHeap();
+    doc["home"] = "AgentCube Framework";
+    String json;
+    serializeJson(doc, json);
+    setCorsHeaders(webserver);
+    webserver->raw().send(HTTP_CODE_OK, "application/json", json);
+}
+
+void handleWeatherConfigGet(Webserver* webserver) {
+    if (!requireBearerToken(webserver)) {
+        return;
+    }
+    JsonDocument doc;
+    doc["status"] = "ok";
+    doc["city"] = configManager.weather_city.c_str();
+    doc["lat"] = configManager.weather_lat;
+    doc["lon"] = configManager.weather_lon;
+    doc["has_coords"] = configManager.weather_has_coords;
+    String json;
+    serializeJson(doc, json);
+    setCorsHeaders(webserver);
+    webserver->raw().send(HTTP_CODE_OK, "application/json", json);
+}
+
+void handleWeatherConfigSet(Webserver* webserver) {
+    if (!requireBearerToken(webserver)) {
+        return;
+    }
+    if (!webserver->raw().hasArg("plain")) {
+        webserver->raw().send(HTTP_CODE_BAD_REQUEST, "application/json", "{\"status\":\"error\",\"message\":\"no body\"}");
+        return;
+    }
+    JsonDocument doc;
+    if (deserializeJson(doc, webserver->raw().arg("plain"))) {
+        webserver->raw().send(HTTP_CODE_BAD_REQUEST, "application/json", "{\"status\":\"error\",\"message\":\"bad json\"}");
+        return;
+    }
+    const char* city = doc["city"] | "";
+    if (city[0] == '\0') {
+        webserver->raw().send(HTTP_CODE_BAD_REQUEST, "application/json", "{\"status\":\"error\",\"message\":\"city required\"}");
+        return;
+    }
+    configManager.setWeatherCity(city);
+    // Optional lat/lon from client (skip geocode)
+    if (!doc["lat"].isNull() && !doc["lon"].isNull()) {
+        configManager.weather_lat = doc["lat"].as<float>();
+        configManager.weather_lon = doc["lon"].as<float>();
+        configManager.weather_has_coords = true;
+    }
+    configManager.save();
+    WeatherService::requestRefresh();
+
+    JsonDocument resp;
+    resp["status"] = "ok";
+    resp["city"] = configManager.weather_city.c_str();
+    resp["lat"] = configManager.weather_lat;
+    resp["lon"] = configManager.weather_lon;
+    String json;
+    serializeJson(resp, json);
+    setCorsHeaders(webserver);
+    webserver->raw().send(HTTP_CODE_OK, "application/json", json);
+}
+
+void handleWeatherStatus(Webserver* webserver) {
+    if (!requireBearerToken(webserver)) {
+        return;
+    }
+    JsonDocument doc;
+    doc["status"] = WeatherService::status();
+    doc["city"] = WeatherService::city();
+    doc["has_data"] = WeatherService::hasData();
+    doc["today_temp"] = WeatherService::todayTempC();
+    doc["today_code"] = WeatherService::todayCode();
+    doc["today_label"] = WeatherService::wmoLabel(WeatherService::todayCode());
+    doc["tomorrow_min"] = WeatherService::tomorrowMinC();
+    doc["tomorrow_max"] = WeatherService::tomorrowMaxC();
+    doc["tomorrow_code"] = WeatherService::tomorrowCode();
+    doc["tomorrow_label"] = WeatherService::wmoLabel(WeatherService::tomorrowCode());
+    doc["utc_offset"] = WeatherService::utcOffsetSec();
     String json;
     serializeJson(doc, json);
     setCorsHeaders(webserver);

@@ -63,9 +63,21 @@ class ConfigManager {
     uint8_t lcd_rotation = 4;
     std::string ntp_server;
 
+    // Weather (Open-Meteo)
+    std::string weather_city;
+    float weather_lat = 0.0f;
+    float weather_lon = 0.0f;
+    bool weather_has_coords = false;
+
     const char* getNtpServer() const { return ntp_server.c_str(); }
     void setNtpServer(const char* s) {
         if (s) ntp_server = s;
+    }
+    void setWeatherCity(const char* city) {
+        if (city) {
+            weather_city = city;
+            weather_has_coords = false;
+        }
     }
 };
 

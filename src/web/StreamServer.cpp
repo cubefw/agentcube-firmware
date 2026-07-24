@@ -57,7 +57,8 @@ static uint32_t s_fpsWindowStartMs = 0;
 static uint16_t s_fpsX10 = 0;
 static uint32_t s_lastActivityMs = 0;
 
-static constexpr uint32_t ACTIVE_MS = 5000;
+// No ACSP frames for this long → leave "streaming" mode (home screen)
+static constexpr uint32_t STREAM_IDLE_MS = 5000;
 
 static auto gfx() -> Arduino_GFX* { return DisplayManager::getGfx(); }
 
@@ -312,7 +313,11 @@ void StreamServer::begin(uint16_t tcpPort, uint16_t udpPort) {
     s_tcp.setNoDelay(true);
     s_udp.begin(udpPort);
     s_fpsWindowStartMs = millis();
-    Logger::info(("ACSP atomic present max=" + String(PRESENT_MAX) + "B TCP:" + String(tcpPort)).c_str(), "Stream");
+    s_lastActivityMs = 0;  // idle until first frame
+    Logger::info(("ACSP atomic present max=" + String(PRESENT_MAX) + "B idle=" + String(STREAM_IDLE_MS) + "ms TCP:" +
+                  String(tcpPort))
+                     .c_str(),
+                 "Stream");
 }
 
 auto StreamServer::tcpPort() -> uint16_t { return s_tcpPort; }
@@ -323,10 +328,12 @@ auto StreamServer::bytesReceived() -> uint32_t { return s_bytes; }
 auto StreamServer::lastFpsX10() -> uint16_t { return s_fpsX10; }
 
 auto StreamServer::active() -> bool {
-    if (s_client && s_client.connected()) {
-        return true;
+    // True only while frames are arriving. TCP may stay open idle — after
+    // STREAM_IDLE_MS without a frame we release the panel for the home screen.
+    if (s_lastActivityMs == 0) {
+        return false;
     }
-    return (millis() - s_lastActivityMs) < ACTIVE_MS;
+    return (millis() - s_lastActivityMs) < STREAM_IDLE_MS;
 }
 
 void StreamServer::resetTcpParse() {

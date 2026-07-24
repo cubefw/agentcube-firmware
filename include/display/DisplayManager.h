@@ -39,6 +39,10 @@ class DisplayManager {
     static void setRotation(uint8_t rotation, String currentIP);
     static Arduino_GFX* getGfx();
     static void drawStartup(String currentIP);
+    /** Boot splash: product name + version only (shown ~3s) */
+    static void drawSplash();
+    /** Idle home: large clock, weather today/tomorrow, IP footer */
+    static void drawHomeScreen(const String& currentIP);
     static void drawTextWrapped(int16_t xPos, int16_t yPos, const String& text, uint8_t textSize, uint16_t fgColor,
                                 uint16_t bgColor, bool clearBg);
     static void drawLoadingBar(float progress, int yPos = 180, int barWidth = 200, int barHeight = 20,

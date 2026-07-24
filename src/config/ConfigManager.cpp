@@ -66,8 +66,20 @@ auto ConfigManager::load() -> bool {
     String password = doc["wifi_password"] | "";
     String api_token = doc["api_token"] | "";
     String ntp_server_cfg = doc["ntp_server"] | "";
+    String weather_city_cfg = doc["weather_city"] | "";
 
     this->lcd_rotation = doc["lcd_rotation"] | lcd_rotation;
+    if (weather_city_cfg.length() != 0) {
+        this->weather_city = weather_city_cfg.c_str();
+    }
+    if (!doc["weather_lat"].isNull() && !doc["weather_lon"].isNull()) {
+        this->weather_lat = doc["weather_lat"].as<float>();
+        this->weather_lon = doc["weather_lon"].as<float>();
+        this->weather_has_coords = true;
+    }
+    if (ntp_server_cfg.length() != 0) {
+        this->ntp_server = ntp_server_cfg.c_str();
+    }
 
     String nvs_ssid = secure.get("wifi_ssid", "");
     String nvs_password = secure.get("wifi_password", "");
@@ -203,6 +215,14 @@ auto ConfigManager::save() -> bool {
     doc["lcd_rotation"] = lcd_rotation;
     if (!this->ntp_server.empty()) {
         doc["ntp_server"] = this->ntp_server.c_str();
+    }
+    if (!this->weather_city.empty()) {
+        doc["weather_city"] = this->weather_city.c_str();
+    }
+    if (this->weather_has_coords) {
+        doc["weather_lat"] = this->weather_lat;
+        doc["weather_lon"] = this->weather_lon;
+        doc["weather_has_coords"] = true;
     }
 
     if (serializeJson(doc, file) == 0) {

@@ -66,5 +66,8 @@ void handleDrawRoundRect(Webserver* webserver);
 void handleDrawBatch(Webserver* webserver);
 void handleDrawFrame(Webserver* webserver);
 void handleStreamInfo(Webserver* webserver);
+void handleWeatherConfigGet(Webserver* webserver);
+void handleWeatherConfigSet(Webserver* webserver);
+void handleWeatherStatus(Webserver* webserver);
 
 #endif  // API_H
