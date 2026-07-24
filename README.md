@@ -153,15 +153,28 @@ Headers (optional, defaults full 240×240 — too large for ESP8266 heap):
 |--------|------|--------|
 | `GET` | `/api/v1/stream/info` | ACSP ports, FPS stats, `idle_ms` (5000), heap |
 
-### GIF
+### GIF + filesystem storage
 
 | Method | Path | Notes |
 |--------|------|--------|
-| `GET` | `/api/v1/gif` | List files |
-| `POST` | `/api/v1/gif` | Multipart upload |
-| `DELETE` | `/api/v1/gif` | JSON `{ "name" }` |
+| `GET` | `/api/v1/gif` | List + storage stats (see below) |
+| `POST` | `/api/v1/gif` | Multipart field `upload` = `.gif` file |
+| `DELETE` | `/api/v1/gif` | JSON `{ "name": "file.gif" }` |
+| `POST` | `/api/v1/gif/rename` | `{ "from": "a.gif", "to": "b.gif" }` |
 | `POST` | `/api/v1/gif/play` | `{ "name" }` |
 | `POST` | `/api/v1/gif/stop` | Stop playback |
+
+`GET /api/v1/gif` response fields:
+
+| Field | Meaning |
+|-------|---------|
+| `files[]` | `{ name, size, path }` |
+| `count` | Number of GIFs |
+| `gifBytes` | Total size of GIF files |
+| `usedBytes` / `totalBytes` / `freeBytes` | Whole LittleFS volume |
+| `usedPercent` | 0–100 |
+
+Admin UI section **GIFs / Storage** shows count, used/free bar, upload, play, delete, rename.
 
 ### OTA
 

@@ -176,6 +176,7 @@ void registerApiEndpoints(Webserver* webserver) {
     // @openapi {get} /gif version=v1 group=GIF summary="List GIFs" requiresAuth=true
     // responses=200:application/json,401:application/json
     webserver->raw().on("/api/v1/gif", HTTP_GET, [webserver]() { handleListGifs(webserver); });
+    webserver->raw().on("/api/v1/gif/rename", HTTP_POST, [webserver]() { handleRenameGif(webserver); });
 
     // @openapi {get} /token/check version=v1 group=Authentication summary="Check bearer token validity"
     // requiresAuth=true responses=200:application/json,401:application/json
@@ -408,6 +409,27 @@ void handleOtaCancel(Webserver* webserver) {
  *
  * @return void
  */
+static auto gifBaseName(String name) -> String {
+    name.replace("\\", "/");
+    const int slash = name.lastIndexOf('/');
+    if (slash >= 0) {
+        name = name.substring(slash + 1);
+    }
+    return name;
+}
+
+static auto gifResolvePath(const String& baseName) -> String {
+    String p1 = String("/gif/") + baseName;
+    String p2 = String("/gifs/") + baseName;
+    if (LittleFS.exists(p1)) {
+        return p1;
+    }
+    if (LittleFS.exists(p2)) {
+        return p2;
+    }
+    return String();
+}
+
 void handleListGifs(Webserver* webserver) {
     if (!requireBearerToken(webserver)) {
         return;
@@ -416,34 +438,56 @@ void handleListGifs(Webserver* webserver) {
     JsonDocument doc;
     JsonArray files = doc["files"].to<JsonArray>();
 
-    size_t usedBytes = 0;
-    size_t totalBytes = 0;
+    size_t fsUsed = 0;
+    size_t fsTotal = 0;
+    size_t gifBytes = 0;
+    int gifCount = 0;
 
     if (LittleFS.begin()) {
-        Dir dir = LittleFS.openDir("/gif");
-
-        while (dir.next()) {
-            String name = dir.fileName();
-            if (name.endsWith(".gif") || name.endsWith(".GIF")) {
+        // Prefer /gif; also scan /gifs for legacy
+        const char* dirs[] = {"/gif", "/gifs"};
+        for (const char* dpath : dirs) {
+            Dir dir = LittleFS.openDir(dpath);
+            while (dir.next()) {
+                String name = dir.fileName();
+                if (!(name.endsWith(".gif") || name.endsWith(".GIF"))) {
+                    continue;
+                }
+                String base = gifBaseName(name);
+                // de-dupe by basename
+                bool exists = false;
+                for (JsonObject f : files) {
+                    if (String(f["name"] | "") == base) {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (exists) {
+                    continue;
+                }
                 JsonObject fileObj = files.add<JsonObject>();
-
-                fileObj["name"] = name;            // NOLINT(readability-misplaced-array-index)
-                fileObj["size"] = dir.fileSize();  // NOLINT(readability-misplaced-array-index)
-                usedBytes += dir.fileSize();
+                fileObj["name"] = base;
+                fileObj["size"] = dir.fileSize();
+                fileObj["path"] = String(dpath) + "/" + base;
+                gifBytes += dir.fileSize();
+                gifCount++;
             }
         }
 
         FSInfo fs_info;
-
         if (LittleFS.info(fs_info)) {
-            totalBytes = fs_info.totalBytes;
-            usedBytes = fs_info.usedBytes;
+            fsTotal = fs_info.totalBytes;
+            fsUsed = fs_info.usedBytes;
         }
     }
 
-    doc["usedBytes"] = usedBytes;
-    doc["totalBytes"] = totalBytes;
-    doc["freeBytes"] = totalBytes > usedBytes ? totalBytes - usedBytes : 0;
+    const size_t freeBytes = fsTotal > fsUsed ? fsTotal - fsUsed : 0;
+    doc["count"] = gifCount;
+    doc["gifBytes"] = gifBytes;
+    doc["usedBytes"] = fsUsed;
+    doc["totalBytes"] = fsTotal;
+    doc["freeBytes"] = freeBytes;
+    doc["usedPercent"] = fsTotal > 0 ? static_cast<int>((fsUsed * 100) / fsTotal) : 0;
 
     String json;
     serializeJson(doc, json);
@@ -1200,12 +1244,10 @@ void handleDeleteGif(Webserver* webserver) {
         return;
     }
 
-    String filename(name);
-    filename.replace("\\", "/");
-    filename = filename.substring(filename.lastIndexOf('/') + 1);
-    String path = String("/gif/") + filename;
+    String filename = gifBaseName(String(name));
+    String path = gifResolvePath(filename);
 
-    if (!LittleFS.exists(path)) {
+    if (path.isEmpty()) {
         JsonDocument resp;
         resp["status"] = "error";
         resp["message"] = "file not found";
@@ -1247,6 +1289,126 @@ void handleDeleteGif(Webserver* webserver) {
         Logger::error((String("Failed to remove file: ") + path).c_str(), "API::GIF");
     }
 }
+
+
+void handleRenameGif(Webserver* webserver) {
+    if (!requireBearerToken(webserver)) {
+        return;
+    }
+
+    String body = webserver->raw().arg("plain");
+    JsonDocument doc;
+    if (deserializeJson(doc, body)) {
+        setCorsHeaders(webserver);
+        webserver->raw().send(HTTP_CODE_BAD_REQUEST, "application/json",
+                              "{\"status\":\"error\",\"message\":\"invalid json\"}");
+        return;
+    }
+
+    const char* fromC = doc["from"] | doc["name"] | "";
+    const char* toC = doc["to"] | doc["new_name"] | "";
+    if (fromC[0] == '\0' || toC[0] == '\0') {
+        setCorsHeaders(webserver);
+        webserver->raw().send(HTTP_CODE_BAD_REQUEST, "application/json",
+                              "{\"status\":\"error\",\"message\":\"from and to required\"}");
+        return;
+    }
+
+    String fromName = gifBaseName(String(fromC));
+    String toName = gifBaseName(String(toC));
+    if (!toName.endsWith(".gif") && !toName.endsWith(".GIF")) {
+        toName += ".gif";
+    }
+
+    // sanitize: no path tricks
+    if (fromName.indexOf("..") >= 0 || toName.indexOf("..") >= 0 || toName.indexOf('/') >= 0) {
+        setCorsHeaders(webserver);
+        webserver->raw().send(HTTP_CODE_BAD_REQUEST, "application/json",
+                              "{\"status\":\"error\",\"message\":\"invalid name\"}");
+        return;
+    }
+
+    String fromPath = gifResolvePath(fromName);
+    if (fromPath.isEmpty()) {
+        setCorsHeaders(webserver);
+        webserver->raw().send(HTTP_CODE_NOT_FOUND, "application/json",
+                              "{\"status\":\"error\",\"message\":\"source not found\"}");
+        return;
+    }
+
+    // keep same directory as source
+    String dir = "/gif";
+    if (fromPath.startsWith("/gifs/")) {
+        dir = "/gifs";
+    }
+    String toPath = dir + "/" + toName;
+
+    if (fromPath == toPath) {
+        JsonDocument resp;
+        resp["status"] = "ok";
+        resp["message"] = "unchanged";
+        resp["file"] = toPath;
+        String json;
+        serializeJson(resp, json);
+        setCorsHeaders(webserver);
+        webserver->raw().send(HTTP_CODE_OK, "application/json", json);
+        return;
+    }
+
+    if (LittleFS.exists(toPath)) {
+        setCorsHeaders(webserver);
+        webserver->raw().send(HTTP_CODE_BAD_REQUEST, "application/json",
+                              "{\"status\":\"error\",\"message\":\"target exists\"}");
+        return;
+    }
+
+    // LittleFS rename = copy + remove if rename not available
+    bool ok = false;
+#if defined(FS_HAS_RENAME) || 1
+    // ESP8266 LittleFS has rename in recent cores
+    ok = LittleFS.rename(fromPath, toPath);
+#endif
+    if (!ok) {
+        File src = LittleFS.open(fromPath, "r");
+        File dst = LittleFS.open(toPath, "w");
+        if (src && dst) {
+            uint8_t buf[512];
+            while (src.available()) {
+                int n = src.read(buf, sizeof(buf));
+                if (n <= 0) break;
+                dst.write(buf, n);
+                yield();
+            }
+            src.close();
+            dst.close();
+            LittleFS.remove(fromPath);
+            ok = LittleFS.exists(toPath);
+        } else {
+            if (src) src.close();
+            if (dst) {
+                dst.close();
+                LittleFS.remove(toPath);
+            }
+        }
+    }
+
+    JsonDocument resp;
+    if (ok) {
+        resp["status"] = "ok";
+        resp["message"] = "renamed";
+        resp["from"] = fromPath;
+        resp["to"] = toPath;
+        Logger::info((String("Renamed GIF ") + fromPath + " -> " + toPath).c_str(), "API::GIF");
+    } else {
+        resp["status"] = "error";
+        resp["message"] = "rename failed";
+    }
+    String json;
+    serializeJson(resp, json);
+    setCorsHeaders(webserver);
+    webserver->raw().send(ok ? HTTP_CODE_OK : HTTP_CODE_INTERNAL_ERROR, "application/json", json);
+}
+
 
 /**
  * @brief Handle WiFi scan

@@ -1,9 +1,9 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "channel": "stable",
   "released": "2026-07-24",
-  "title": "Home clock, weather, ACSP stream",
-  "notes": "Splash 3s then clock/weather/IP home; city weather via Open-Meteo; ACSP atomic 80x80 video stream; Draw API; idle return after 5s without frames.",
+  "title": "GIF storage manager in admin",
+  "notes": "Admin GIF section: count, free/used FS bar, upload, delete, rename. GET /api/v1/gif returns count and storage stats; POST /api/v1/gif/rename.",
   "firmware_url": null,
   "filesystem_url": null,
   "min_fw": null,

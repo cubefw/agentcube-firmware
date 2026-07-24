@@ -34,6 +34,7 @@ void handleGifUpload(Webserver* webserver);
 void handleListGifs(Webserver* webserver);
 void handlePlayGif(Webserver* webserver);
 void handleStopGif(Webserver* webserver);
+void handleRenameGif(Webserver* webserver);
 
 void handleWifiScan(Webserver* webserver);
 void handleWifiConnect(Webserver* webserver);
