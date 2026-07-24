@@ -1,9 +1,9 @@
 {
-  "version": "0.4.1",
+  "version": "0.4.2",
   "channel": "stable",
   "released": "2026-07-24",
-  "title": "GIF storage manager in admin",
-  "notes": "Admin GIF section: count, free/used FS bar, upload, delete, rename. GET /api/v1/gif returns count and storage stats; POST /api/v1/gif/rename.",
+  "title": "Admin UI tabs",
+  "notes": "Minimal tabbed admin: Home, Wi-Fi, Screen, GIFs, System.",
   "firmware_url": null,
   "filesystem_url": null,
   "min_fw": null,
