@@ -1,9 +1,9 @@
 {
-  "version": "0.0.1",
+  "version": "0.2.0",
   "channel": "stable",
-  "released": "2026-07-19",
-  "title": "Initial stub",
-  "notes": "Scaffold repository — no flashable build yet.",
+  "released": "2026-07-24",
+  "title": "Draw API (HoloClawd-compatible)",
+  "notes": "AgentCube firmware based on GeekMagic Open Firmware with full Draw API: clear/text/shapes/batch + RGB565 strip frames for ESP8266 heap limits. Open API auth for local dev.",
   "firmware_url": null,
   "filesystem_url": null,
   "min_fw": null,

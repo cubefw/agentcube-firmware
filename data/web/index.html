@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang=en>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>AgentCube</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.35 system-ui,sans-serif;background:#111;color:#e8e8e8;max-width:28rem;margin:0 auto;padding:.75rem}
+h1{font-size:1.1rem;margin:0 0 .5rem}
+h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:#9aa;margin:0}
+details{border:1px solid #333;border-radius:6px;margin:.4rem 0;padding:.45rem .55rem;background:#1a1a1a}
+summary{cursor:pointer;font-weight:600}
+section{margin-top:.55rem}
+label{display:block;font-size:.75rem;color:#9aa;margin:.35rem 0 .15rem}
+input,select,button,textarea{width:100%;font:inherit;padding:.4rem .45rem;border-radius:4px;border:1px solid #444;background:#0d0d0d;color:#eee}
+button{background:#2a5;border-color:#2a5;color:#041;font-weight:600;cursor:pointer;margin-top:.35rem}
+button.sec{background:#333;border-color:#444;color:#ddd}
+button:disabled{opacity:.5}
+.row{display:flex;gap:.35rem}
+.row>*{flex:1}
+.msg{font-size:.75rem;color:#8cf;margin-top:.3rem;word-break:break-word;min-height:1em}
+.err{color:#f88}
+.ok{color:#8f8}
+.list{font-size:.8rem;margin:.3rem 0}
+.list button{width:auto;padding:.2rem .4rem;margin:0 0 0 .25rem;font-size:.7rem}
+hr{border:0;border-top:1px solid #333;margin:.5rem 0}
+.meta{font-size:.7rem;color:#666;margin-top:.75rem}
+</style>
+<body>
+<h1>AgentCube</h1>
+<p class=msg id=st>—</p>
+
+<details open>
+<summary>Token</summary>
+<section>
+<label>API bearer</label>
+<input id=tok type=password autocomplete=off>
+<div class=row>
+<button type=button id=tokSave>Save</button>
+<button type=button class=sec id=tokToggle>Show</button>
+</div>
+<p class=msg id=tokMsg></p>
+</section>
+</details>
+
+<details open>
+<summary>Status</summary>
+<section>
+<pre class=list id=statusBox>…</pre>
+<button type=button class=sec id=btnRefresh>Refresh</button>
+</section>
+</details>
+
+<details>
+<summary>Wi‑Fi</summary>
+<section>
+<button type=button class=sec id=wifiScan>Scan</button>
+<div class=list id=wifiList></div>
+<label>SSID</label><input id=ssid>
+<label>Password</label><input id=pass type=password>
+<button type=button id=wifiConn>Connect</button>
+<p class=msg id=wifiMsg></p>
+</section>
+</details>
+
+<details>
+<summary>Screen</summary>
+<section>
+<label>Rotation 0–7</label>
+<input id=rot type=number min=0 max=7 value=4>
+<button type=button id=rotSet>Apply</button>
+<p class=msg id=rotMsg></p>
+</section>
+</details>
+
+<details>
+<summary>Time (NTP)</summary>
+<section>
+<label>Server</label><input id=ntp placeholder=pool.ntp.org>
+<button type=button id=ntpSet>Save + sync</button>
+<button type=button class=sec id=ntpSync>Sync now</button>
+<pre class=list id=ntpBox></pre>
+<p class=msg id=ntpMsg></p>
+</section>
+</details>
+
+<details>
+<summary>GIF</summary>
+<section>
+<input id=gifFile type=file accept=image/gif>
+<button type=button id=gifUp>Upload</button>
+<div class=list id=gifList></div>
+<button type=button class=sec id=gifStop>Stop</button>
+<p class=msg id=gifMsg></p>
+</section>
+</details>
+
+<details>
+<summary>OTA</summary>
+<section>
+<select id=otaType><option value=fw>Firmware</option><option value=fs>LittleFS</option></select>
+<input id=otaFile type=file accept=.bin>
+<button type=button id=otaGo>Upload</button>
+<p class=msg id=otaMsg></p>
+</section>
+</details>
+
+<details>
+<summary>System</summary>
+<section>
+<button type=button id=reboot>Reboot</button>
+<button type=button class=sec id=logsGet>Logs</button>
+<pre class=list id=logBox style="max-height:10rem;overflow:auto"></pre>
+<p class=msg id=sysMsg></p>
+</section>
+</details>
+
+<p class=meta>AgentCube Firmware · compact admin</p>
+<script>
+const K='agentcube_tok';
+const $=id=>document.getElementById(id);
+const tok=()=>localStorage.getItem(K)||'';
+const setMsg=(el,t,ok)=>{el.textContent=t||'';el.className='msg'+(ok===1?' ok':ok===0?' err':'')};
+async function api(path,opt={}){
+  const h=Object.assign({'Authorization':'Bearer '+tok()},opt.headers||{});
+  if(opt.json){h['Content-Type']='application/json';opt.body=JSON.stringify(opt.json)}
+  const r=await fetch(path,Object.assign({},opt,{headers:h}));
+  const t=await r.text();
+  let j;try{j=JSON.parse(t)}catch(e){j={raw:t}}
+  if(!r.ok)throw new Error(j.message||j.status||r.status);
+  return j;
+}
+async function refresh(){
+  $('st').textContent=tok()?'token: set':'token: missing';
+  try{
+    const w=await api('/api/v1/wifi/status');
+    const n=await api('/api/v1/ntp/status').catch(()=>({}));
+    const r=await api('/api/v1/display/rotation').catch(()=>({}));
+    $('statusBox').textContent=
+      'wifi: '+(w.connected?'up':'down')+'\n'+
+      'ssid: '+(w.ssid||'-')+'\n'+
+      'ip: '+(w.ip||'-')+'\n'+
+      'rot: '+(r.rotation??'-')+'\n'+
+      'ntp: '+(n.lastStatus||n.lastOk||'-');
+  }catch(e){$('statusBox').textContent='API: '+e.message}
+  try{await loadGifs()}catch(e){}
+}
+async function loadGifs(){
+  const d=await api('/api/v1/gif');
+  const el=$('gifList');el.innerHTML='';
+  (d.files||[]).forEach(f=>{
+    const row=document.createElement('div');
+    row.textContent=f.name+' ('+f.size+') ';
+    const p=document.createElement('button');p.textContent='Play';p.className='sec';
+    p.onclick=async()=>{try{await api('/api/v1/gif/play',{method:'POST',json:{name:f.name}});setMsg($('gifMsg'),'playing',1)}catch(e){setMsg($('gifMsg'),e.message,0)}};
+    const del=document.createElement('button');del.textContent='Del';del.className='sec';
+    del.onclick=async()=>{try{await api('/api/v1/gif',{method:'DELETE',json:{name:f.name}});loadGifs()}catch(e){setMsg($('gifMsg'),e.message,0)}};
+    row.append(p,del);el.append(row);
+  });
+  if(!(d.files||[]).length)el.textContent='(empty) free '+(d.freeBytes||'?');
+}
+$('tok').value=tok();
+$('tokToggle').onclick=()=>{$('tok').type=$('tok').type==='password'?'text':'password'};
+$('tokSave').onclick=async()=>{
+  const v=$('tok').value.trim();
+  try{await fetch('/api/v1/token/check',{headers:{Authorization:'Bearer '+v}}).then(r=>{if(!r.ok)throw new Error('invalid')});
+  localStorage.setItem(K,v);setMsg($('tokMsg'),'ok',1);refresh()}catch(e){setMsg($('tokMsg'),e.message,0)}
+};
+$('btnRefresh').onclick=refresh;
+$('wifiScan').onclick=async()=>{
+  try{
+    const nets=await api('/api/v1/wifi/scan');
+    const el=$('wifiList');el.innerHTML='';
+    (nets||[]).forEach(n=>{
+      const b=document.createElement('button');b.className='sec';b.type='button';
+      b.textContent=(n.ssid||'?')+' '+n.rssi;b.onclick=()=>{$('ssid').value=n.ssid||''};
+      el.append(b);
+    });
+  }catch(e){setMsg($('wifiMsg'),e.message,0)}
+};
+$('wifiConn').onclick=async()=>{
+  try{const j=await api('/api/v1/wifi/connect',{method:'POST',json:{ssid:$('ssid').value,password:$('pass').value}});
+  setMsg($('wifiMsg'),j.status+(j.ip?' '+j.ip:''),1);refresh()}catch(e){setMsg($('wifiMsg'),e.message,0)}
+};
+$('rotSet').onclick=async()=>{
+  try{await api('/api/v1/display/rotation',{method:'POST',json:{rotation:+$('rot').value}});setMsg($('rotMsg'),'ok',1)}catch(e){setMsg($('rotMsg'),e.message,0)}
+};
+$('ntpSet').onclick=async()=>{
+  try{await api('/api/v1/ntp/config',{method:'POST',json:{ntp_server:$('ntp').value||'pool.ntp.org'}});setMsg($('ntpMsg'),'saved',1)}catch(e){setMsg($('ntpMsg'),e.message,0)}
+};
+$('ntpSync').onclick=async()=>{
+  try{const j=await api('/api/v1/ntp/sync',{method:'POST'});$('ntpBox').textContent=JSON.stringify(j);setMsg($('ntpMsg'),'synced',1)}catch(e){setMsg($('ntpMsg'),e.message,0)}
+};
+$('gifUp').onclick=async()=>{
+  const f=$('gifFile').files[0];if(!f)return setMsg($('gifMsg'),'pick gif',0);
+  const fd=new FormData();fd.append('upload',f,f.name);
+  try{
+    const r=await fetch('/api/v1/gif',{method:'POST',headers:{Authorization:'Bearer '+tok()},body:fd});
+    const j=await r.json();if(!r.ok||j.status==='error')throw new Error(j.message||r.status);
+    setMsg($('gifMsg'),'uploaded',1);loadGifs();
+  }catch(e){setMsg($('gifMsg'),e.message,0)}
+};
+$('gifStop').onclick=async()=>{try{await api('/api/v1/gif/stop',{method:'POST'});setMsg($('gifMsg'),'stop',1)}catch(e){setMsg($('gifMsg'),e.message,0)}};
+$('otaGo').onclick=()=>{
+  const f=$('otaFile').files[0];if(!f)return setMsg($('otaMsg'),'pick .bin',0);
+  const ep=$('otaType').value==='fw'?'/api/v1/ota/fw':'/api/v1/ota/fs';
+  const fd=new FormData();fd.append('file',f);
+  const x=new XMLHttpRequest();
+  x.open('POST',ep);x.setRequestHeader('Authorization','Bearer '+tok());
+  x.onload=()=>setMsg($('otaMsg'),x.status+' '+x.responseText.slice(0,120),x.status<300?1:0);
+  x.onerror=()=>setMsg($('otaMsg'),'net error',0);
+  setMsg($('otaMsg'),'uploading…');x.send(fd);
+};
+$('reboot').onclick=async()=>{try{await api('/api/v1/reboot',{method:'POST'});setMsg($('sysMsg'),'rebooting',1)}catch(e){setMsg($('sysMsg'),e.message,0)}};
+$('logsGet').onclick=async()=>{try{const j=await api('/api/v1/logs');$('logBox').textContent=(j.logs||[]).join('\n')}catch(e){setMsg($('sysMsg'),e.message,0)}};
+refresh();
+</script>
