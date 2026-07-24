@@ -2,101 +2,47 @@
 
 Open firmware for **AgentCube** desk cubes (GeekMagic / HelloCubic class, ESP8266 + ST7789 240×240).
 
-Based on [GeekMagic-Open-Firmware](https://github.com/) with **AgentCube** admin UI and a **HoloClawd-compatible Draw API**.
+Based on GeekMagic Open Firmware with AgentCube admin UI, Draw API, and **ACSP** binary frame stream.
 
 Part of [CubeFW](https://github.com/cubefw).
 
-## Features
+## VERSION
 
-- Wi‑Fi admin UI (`data/web/index.html`) — compact single-page AgentCube panel
-- OTA: `POST /api/v1/ota/fw` and `/api/v1/ota/fs` (multipart `file=@…`)
-- **Draw API** (see below) for remote rendering and PC→cube frame streaming (Doom, etc.)
-- LittleFS filesystem image for web assets
+Canonical release metadata: **[`VERSION`](./VERSION)** (JSON).
 
-## VERSION (OTA check)
+## ACSP stream (high-FPS video / Doom)
 
-Root file **[`VERSION`](./VERSION)** is the canonical release metadata (JSON).
+Long-lived **TCP port 81** (UDP 82 optional).
 
-```text
-https://raw.githubusercontent.com/cubefw/agentcube-firmware/main/VERSION
-```
+1. Client sends full frame as **80×80 RGB565 LE** (`AcspHeader` + payload).
+2. Cube keeps the **previous** LCD image while the payload is received into RAM.
+3. Fast SPI **3×** present to 240×240, then **ACK** (`0x06`).
 
-## Draw API
+Discovery: `GET /api/v1/stream/info`
 
-All paths under `/api/v1/draw/…`. JSON bodies unless noted. Colors are `#RRGGBB`.
+See [`docs/STREAM.md`](./docs/STREAM.md).
 
-| Method | Path | Body / headers |
-|--------|------|----------------|
-| POST | `/clear` | optional `{"color":"#000000"}` |
-| POST | `/text` | `x,y,text,size?,color?,bg?,clear?` |
-| POST | `/pixel` | `x,y,color` |
-| POST | `/line` | `x0,y0,x1,y1,color` |
-| POST | `/rect` | `x,y,w,h,color,fill?` |
-| POST | `/circle` | `x,y,r,color,fill?` |
-| POST | `/triangle` | `x0,y0,x1,y1,x2,y2,color,fill?` |
-| POST | `/ellipse` | `x,y,rx,ry,color,fill?` |
-| POST | `/roundrect` | `x,y,w,h,r,color,fill?` |
-| POST | `/batch` | `{"commands":[…]}` or `{"cmds":[…]}`; each item has `type` + fields |
-| POST | `/frame` | raw **RGB565 LE** body; headers `X-Frame-X/Y/W/H` |
+Related client: [agentcube-doom](https://github.com/a2u/agentcube-doom) — Doom + `scripts/stream_video_to_cube.py`.
 
-### Frame strips (ESP8266)
+## Draw API (HTTP)
 
-A full 240×240 RGB565 buffer is ~115 KB — too large for ESP8266 heap / request body.  
-Send **horizontal strips** so `W * H * 2 ≤ 12288` (e.g. `W=240`, `H=20` → 9600 bytes).
+JSON shapes under `/api/v1/draw/*` and strip `POST /api/v1/draw/frame` (heap-limited; prefer ACSP for video).
 
-```bash
-# red 240×20 strip at y=0
-python3 - <<'PY'
-import urllib.request, struct
-w,h=240,20
-body=struct.pack('<H', 0xF800)*(w*h)
-req=urllib.request.Request(
-  'http://CUBE_IP/api/v1/draw/frame', data=body, method='POST',
-  headers={'Content-Type':'application/octet-stream',
-           'X-Frame-X':'0','X-Frame-Y':'0','X-Frame-W':str(w),'X-Frame-H':str(h)})
-print(urllib.request.urlopen(req, timeout=5).read())
-PY
-```
-
-Batch example:
-
-```bash
-curl -sS -X POST "http://CUBE_IP/api/v1/draw/batch" \
-  -H 'Content-Type: application/json' \
-  -d '{"cmds":[{"type":"clear","color":"#001122"},{"type":"text","x":16,"y":100,"text":"hello","color":"#00FF88","size":2}]}'
-```
-
-## Build (PlatformIO)
+## Build
 
 ```bash
 export PATH="$HOME/Library/Python/3.9/bin:$PATH"
 pio run && pio run --target buildfs
-# outputs: .pio/build/esp12e/firmware.bin  littlefs.bin
+# .pio/build/esp12e/firmware.bin  littlefs.bin
 ```
 
-## Flash
-
-### OTA (device already on LAN)
+## OTA
 
 ```bash
 CUBE_IP=192.168.1.97
 curl -sS -m 180 -X POST "http://$CUBE_IP/api/v1/ota/fw" \
   -F "file=@.pio/build/esp12e/firmware.bin"
-# wait ~20s for reboot, then optional FS:
-curl -sS -m 300 -X POST "http://$CUBE_IP/api/v1/ota/fs" \
-  -F "file=@.pio/build/esp12e/littlefs.bin"
 ```
-
-### Serial (CP2102 / esptool, flash mode GPIO0→GND)
-
-Use project flash helpers under `scripts/` or esptool at 115200 if 460800 fails.
-
-## Related
-
-- [agentcube-doom](https://github.com/a2u/agentcube-doom) — Doomgeneric → cube frame stream
-- [agentcube-sim](https://github.com/cubefw/agentcube-sim) — device twin
-- [agentcube-feed](https://github.com/cubefw/agentcube-feed) — pollable display feed
-- [agentcube-python](https://github.com/cubefw/agentcube-python) — Python SDK
 
 ## License
 

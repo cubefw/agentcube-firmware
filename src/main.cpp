@@ -30,6 +30,7 @@
 #include "display/DisplayManager.h"
 #include "web/Webserver.h"
 #include "web/Api.h"
+#include "web/StreamServer.h"
 #include "ntp/NTPClient.h"
 #include "boot/RescueMode.h"
 #include <array>
@@ -175,6 +176,9 @@ void setup() {
 
     DisplayManager::drawStartup(wifiManager->getIP().toString());
 
+    // Binary frame stream (ACSP) — high-FPS path for Doom / video
+    StreamServer::begin();
+
     // enable watchdog before going to loop()
     // 2 seconds should be way more than the main loop needs to do stuff
     EspClass::wdtEnable(WDTO_2S);
@@ -196,11 +200,24 @@ void loop() {
         webserver->handleClient();
     }
 
+    // Pump ACSP hard while a streamer is connected (SPI+WiFi bound)
+    if (StreamServer::clientConnected() || StreamServer::active()) {
+        for (int i = 0; i < 12; i++) {
+            StreamServer::loop();
+            yield();
+        }
+    } else {
+        StreamServer::loop();
+    }
+
     if (ntpClient != nullptr) {
         ntpClient->loop();
     }
 
-    DisplayManager::update();
+    // Skip GIF/UI refresh while ACSP is actively painting (avoids tearing)
+    if (!StreamServer::active()) {
+        DisplayManager::update();
+    }
 
     static unsigned long last_free_heap_log = 0;
     static constexpr unsigned long FREE_HEAP_LOG_INTERVAL_MS = 10000UL;

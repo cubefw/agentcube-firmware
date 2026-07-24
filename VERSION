@@ -1,9 +1,9 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "channel": "stable",
   "released": "2026-07-24",
-  "title": "Draw API (HoloClawd-compatible)",
-  "notes": "AgentCube firmware based on GeekMagic Open Firmware with full Draw API: clear/text/shapes/batch + RGB565 strip frames for ESP8266 heap limits. Open API auth for local dev.",
+  "title": "ACSP atomic frame stream",
+  "notes": "TCP :81 binary stream — receive full 80x80 RGB565 then SPI 3x present. No black flash between frames. Draw API + AgentCube admin UI.",
   "firmware_url": null,
   "filesystem_url": null,
   "min_fw": null,

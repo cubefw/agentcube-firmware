@@ -24,6 +24,8 @@
 
 #include "web/Webserver.h"
 #include "web/Api.h"
+#include "web/StreamServer.h"
+#include "web/StreamProtocol.h"
 #include "display/DisplayManager.h"
 
 #include "config/ConfigManager.h"
@@ -121,6 +123,9 @@ void registerApiEndpoints(Webserver* webserver) {
     webserver->raw().on("/api/v1/draw/batch", HTTP_POST, [webserver]() { handleDrawBatch(webserver); });
     // RGB565 strip/frame blit (use strips on ESP8266 — full 240x240 may OOM)
     webserver->raw().on("/api/v1/draw/frame", HTTP_POST, [webserver]() { handleDrawFrame(webserver); });
+
+    // ACSP binary stream discovery / stats
+    webserver->raw().on("/api/v1/stream/info", HTTP_GET, [webserver]() { handleStreamInfo(webserver); });
 
     // @openapi {post} /ota/fw version=v1 group=OTA summary="Upload firmware (OTA)" requiresAuth=true
     // requestBody=multipart/form-data responses=200:application/json,401:application/json
@@ -1134,6 +1139,8 @@ void handleStopGif(Webserver* webserver) {
     JsonDocument resp;
 
     const bool stopped = DisplayManager::stopGif();
+    // API stop: blank panel (stopGif no longer clears — avoids ACSP frame flash)
+    DisplayManager::clearScreen();
 
     resp["status"] = stopped ? "stopped" : "error";
 
@@ -1558,7 +1565,9 @@ static constexpr int16_t DRAW_DEFAULT_SIZE_LARGE = 50;
 static constexpr int16_t DRAW_DEFAULT_CORNER = 5;
 static constexpr int16_t DRAW_SCREEN = 240;
 static constexpr uint8_t DRAW_DEFAULT_TEXT_SIZE = 2;
-static constexpr size_t DRAW_FRAME_MAX_BYTES = 12 * 1024;  // strip limit (ESP8266 heap)
+// ESP8266: POST body lives in a heap String + WiFi buffers. >~6KB strips OOM/reboot.
+// W=240 → max H ≈ 12 (5760 bytes). Prefer H=8 in clients.
+static constexpr size_t DRAW_FRAME_MAX_BYTES = 6 * 1024;
 
 static auto hexToRgb565(String hex) -> uint16_t {
     hex.trim();
@@ -1953,7 +1962,7 @@ void handleDrawBatch(Webserver* webserver) {
 /**
  * POST /api/v1/draw/frame
  * Raw RGB565 LE body. Headers (optional): X-Frame-X/Y/W/H (default full 240x240).
- * On ESP8266 prefer strips: e.g. W=240 H=8..20 so body <= ~10KB.
+ * ESP8266: send strips only — W=240 H=8 (3840 B) is safe; H>12 often OOM/reboots.
  */
 void handleDrawFrame(Webserver* webserver) {
     if (!requireBearerToken(webserver)) {
@@ -1963,6 +1972,12 @@ void handleDrawFrame(Webserver* webserver) {
     auto* gfx = gfxOrNull();
     if (gfx == nullptr) {
         sendDrawError(webserver, "no display");
+        return;
+    }
+
+    // Leave headroom for response JSON + TCP; large POSTs already ate heap
+    if (ESP.getFreeHeap() < 4096) {
+        sendDrawError(webserver, "low heap — retry with smaller strip");
         return;
     }
 
@@ -1991,7 +2006,7 @@ void handleDrawFrame(Webserver* webserver) {
 
     size_t need = static_cast<size_t>(width) * static_cast<size_t>(height) * 2U;
     if (need > DRAW_FRAME_MAX_BYTES) {
-        sendDrawError(webserver, "frame too large — send strips (H smaller)");
+        sendDrawError(webserver, "frame too large — use H<=12 (prefer H=8)");
         return;
     }
 
@@ -2000,39 +2015,42 @@ void handleDrawFrame(Webserver* webserver) {
         return;
     }
 
-    String body = webserver->raw().arg("plain");
-    // Arduino String keeps length; embedded 0x00 (common in RGB565 LE) is OK
+    // Do not copy: arg("plain") already owns the POST body (binary incl. 0x00 OK)
+    const String& body = webserver->raw().arg("plain");
     size_t bodyLen = body.length();
     if (bodyLen < need) {
         sendDrawError(webserver, "short body");
         return;
     }
 
-    // Fast path: full strip in-bounds → bulk blit (LE RGB565 matches ESP8266 uint16_t)
-    if (posX >= 0 && posY >= 0 && posX + width <= DRAW_SCREEN && posY + height <= DRAW_SCREEN) {
-        // draw16bitRGBBitmap needs non-const uint16_t*; body buffer is fine for the call
-        auto* pixels = reinterpret_cast<uint16_t*>(const_cast<char*>(body.c_str()));
-        gfx->draw16bitRGBBitmap(posX, posY, pixels, width, height);
-    } else {
-        // Clipped path: pixel by pixel
-        const auto* raw = reinterpret_cast<const uint8_t*>(body.c_str());
-        for (int16_t row = 0; row < height; row++) {
-            int16_t py = posY + row;
-            if (py < 0 || py >= DRAW_SCREEN) {
+    const auto* raw = reinterpret_cast<const uint8_t*>(body.c_str());
+    // Row-wise blit with yield — avoids long SPI bursts tripping the soft WDT
+    // and works even if the String buffer is oddly aligned for bulk helpers.
+    for (int16_t row = 0; row < height; row++) {
+        int16_t py = posY + row;
+        if (py < 0 || py >= DRAW_SCREEN) {
+            continue;
+        }
+        size_t rowOff = static_cast<size_t>(row) * static_cast<size_t>(width) * 2U;
+        // Build one aligned line (480 bytes max for W=240)
+        uint16_t line[DRAW_SCREEN];
+        int16_t drawW = 0;
+        int16_t drawX = posX;
+        if (drawX < 0) {
+            drawX = 0;
+        }
+        for (int16_t col = 0; col < width; col++) {
+            int16_t px = posX + col;
+            if (px < 0 || px >= DRAW_SCREEN) {
                 continue;
             }
-            size_t rowOff = static_cast<size_t>(row) * static_cast<size_t>(width) * 2U;
-            for (int16_t col = 0; col < width; col++) {
-                int16_t px = posX + col;
-                if (px < 0 || px >= DRAW_SCREEN) {
-                    continue;
-                }
-                size_t i = rowOff + static_cast<size_t>(col) * 2U;
-                uint16_t pix = static_cast<uint16_t>(raw[i] | (raw[i + 1] << 8));
-                gfx->drawPixel(px, py, pix);
-            }
-            yield();
+            size_t i = rowOff + static_cast<size_t>(col) * 2U;
+            line[drawW++] = static_cast<uint16_t>(raw[i] | (raw[i + 1] << 8));
         }
+        if (drawW > 0) {
+            gfx->draw16bitRGBBitmap(drawX, py, line, drawW, 1);
+        }
+        yield();
     }
 
     JsonDocument resp;
@@ -2042,8 +2060,35 @@ void handleDrawFrame(Webserver* webserver) {
     resp["w"] = width;
     resp["h"] = height;
     resp["bytes"] = static_cast<int>(need);
+    resp["heap"] = static_cast<int>(ESP.getFreeHeap());
     String json;
     serializeJson(resp, json);
+    setCorsHeaders(webserver);
+    webserver->raw().send(HTTP_CODE_OK, "application/json", json);
+}
+
+void handleStreamInfo(Webserver* webserver) {
+    JsonDocument doc;
+    doc["status"] = "ok";
+    doc["protocol"] = "acsp";
+    doc["version"] = ACSP_VERSION;
+    doc["magic"] = "ACSP";
+    doc["tcp_port"] = StreamServer::tcpPort();
+    doc["udp_port"] = StreamServer::udpPort();
+    doc["max_w"] = ACSP_MAX_W;
+    doc["max_h"] = ACSP_MAX_H;
+    doc["pixel_format"] = "rgb565le";
+    doc["header_bytes"] = static_cast<int>(ACSP_HEADER_SIZE);
+    doc["row_stream"] = true;
+    doc["note"] = "TCP: one long-lived connection, send AcspHeader + RGB565 payload. Server blits row-by-row (480B RAM). Prefer full-frame or large strips over HTTP /draw/frame.";
+    doc["client_connected"] = StreamServer::clientConnected();
+    doc["active"] = StreamServer::active();
+    doc["frames"] = StreamServer::framesReceived();
+    doc["bytes"] = StreamServer::bytesReceived();
+    doc["fps_x10"] = StreamServer::lastFpsX10();
+    doc["heap"] = ESP.getFreeHeap();
+    String json;
+    serializeJson(doc, json);
     setCorsHeaders(webserver);
     webserver->raw().send(HTTP_CODE_OK, "application/json", json);
 }

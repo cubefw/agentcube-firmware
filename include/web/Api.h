@@ -65,5 +65,6 @@ void handleDrawEllipse(Webserver* webserver);
 void handleDrawRoundRect(Webserver* webserver);
 void handleDrawBatch(Webserver* webserver);
 void handleDrawFrame(Webserver* webserver);
+void handleStreamInfo(Webserver* webserver);
 
 #endif  // API_H

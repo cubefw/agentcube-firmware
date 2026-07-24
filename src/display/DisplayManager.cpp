@@ -707,9 +707,9 @@ auto DisplayManager::stopGif() -> bool {
     if (g_gif != nullptr) {
         g_gif->stop();
     }
-
-    DisplayManager::clearScreen();
-
+    // Do NOT clearScreen() here — ACSP frame stream calls stopGif every
+    // connection/frame path; wiping to black caused a visible flash between frames.
+    // Callers that need a blank panel should call clearScreen() explicitly.
     return true;
 }
 /**
