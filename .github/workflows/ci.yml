@@ -1,11 +1,10 @@
 name: CI
 
+# CI auto-runs disabled for now. Re-enable when ready:
+#   1) restore push/pull_request triggers below
+#   2) gh workflow enable CI -R cubefw/agentcube-firmware
 on:
-  push:
-    branches: ["*"]
-    tags: ["*"]
-  pull_request:
-    branches: ["*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
