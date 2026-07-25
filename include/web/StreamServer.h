@@ -24,6 +24,10 @@ class StreamServer {
     static auto bytesReceived() -> uint32_t;
     static auto lastFpsX10() -> uint16_t;
     static auto active() -> bool;
+    /** Free ACSP present buffer so GIF/other can use heap (~12 KB). */
+    static void releaseBuffers();
+    /** Drop ACSP TCP client + free present buffer before GIF decode. */
+    static void pauseForGif();
 
    private:
     static void acceptTcp();

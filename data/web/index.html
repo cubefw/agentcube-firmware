@@ -5,125 +5,133 @@
 <title>AgentCube</title>
 <style>
 :root{
-  --bg:#0c0c0e;--card:#16161a;--line:#2a2a32;--txt:#ececf1;--mut:#8b8b9a;
-  --acc:#3ecf8e;--acc2:#5b9dff;--err:#ff7b7b;--ok:#6ddea0;
+  --bg:#0b0b0d;--s:#141418;--s2:#1c1c22;--line:#2a2a32;
+  --t:#f0f0f4;--m:#8a8a98;--a:#3ecf8e;--b:#6aa8ff;--e:#ff7b7b;
 }
 *{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:5.5rem}
 body{
-  font:14px/1.4 system-ui,-apple-system,sans-serif;
-  background:var(--bg);color:var(--txt);
-  max-width:26rem;margin:0 auto;padding:.85rem .85rem 2rem;
-  min-height:100vh;
+  font:14px/1.45 system-ui,-apple-system,sans-serif;
+  background:var(--bg);color:var(--t);
+  max-width:24rem;margin:0 auto;padding:0 0 3rem;
 }
-header{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-bottom:.65rem}
-header h1{font-size:1.15rem;font-weight:650;letter-spacing:-.02em}
-header .ip{font-size:.75rem;color:var(--mut);font-variant-numeric:tabular-nums}
-.tabs{
-  display:flex;gap:.25rem;overflow-x:auto;-webkit-overflow-scrolling:touch;
-  padding-bottom:.35rem;margin-bottom:.7rem;border-bottom:1px solid var(--line);
-  scrollbar-width:none;
+.top{
+  position:sticky;top:0;z-index:5;
+  background:rgba(11,11,13,.94);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+  padding:.65rem .9rem .5rem;
 }
-.tabs::-webkit-scrollbar{display:none}
-.tabs button{
-  flex:0 0 auto;border:0;background:transparent;color:var(--mut);
-  font:inherit;font-size:.8rem;font-weight:600;padding:.4rem .55rem;
-  border-radius:6px;cursor:pointer;margin:0;
+.brand{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-bottom:.45rem}
+.brand h1{font-size:1.05rem;font-weight:650;letter-spacing:-.02em}
+.brand .ip{font-size:.72rem;color:var(--m);font-variant-numeric:tabular-nums}
+.nav{display:flex;gap:.2rem;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.nav::-webkit-scrollbar{display:none}
+.nav a{
+  flex:0 0 auto;color:var(--m);text-decoration:none;
+  font-size:.74rem;font-weight:600;padding:.32rem .55rem;
+  border-radius:999px;background:transparent;
 }
-.tabs button.on{background:var(--card);color:var(--txt)}
-.panel{display:none}
-.panel.on{display:block}
+.nav a:hover{color:var(--t)}
+main{padding:.7rem .9rem 0}
 .card{
-  background:var(--card);border:1px solid var(--line);
-  border-radius:10px;padding:.7rem .75rem;margin-bottom:.55rem;
+  background:var(--s);border:1px solid var(--line);
+  border-radius:12px;padding:.8rem .85rem;margin-bottom:.6rem;
+  scroll-margin-top:5.5rem;
 }
-.card h2{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 .45rem;font-weight:600}
-label{display:block;font-size:.72rem;color:var(--mut);margin:.4rem 0 .12rem}
-input,select,button,textarea{
-  width:100%;font:inherit;padding:.45rem .5rem;border-radius:7px;
-  border:1px solid var(--line);background:#0a0a0c;color:var(--txt);
+.card h2{
+  font-size:.68rem;font-weight:600;color:var(--m);
+  text-transform:uppercase;letter-spacing:.07em;margin:0 0 .55rem;
+}
+label{display:block;font-size:.72rem;color:var(--m);margin:.45rem 0 .15rem}
+label:first-of-type{margin-top:0}
+input,select,button{
+  width:100%;font:inherit;padding:.48rem .55rem;border-radius:8px;
+  border:1px solid var(--line);background:#0a0a0c;color:var(--t);
 }
 button{
-  background:var(--acc);border-color:transparent;color:#062416;
-  font-weight:650;cursor:pointer;margin-top:.4rem;
+  background:var(--a);border-color:transparent;color:#062416;
+  font-weight:650;cursor:pointer;margin-top:.45rem;
 }
-button.sec{background:#22222a;border:1px solid var(--line);color:var(--txt);font-weight:550}
-button:disabled{opacity:.45;cursor:not-allowed}
-.row{display:flex;gap:.4rem;align-items:center}
-.row>*{flex:1}
-.row button{margin-top:0}
-.msg{font-size:.75rem;color:var(--acc2);margin-top:.35rem;min-height:1.1em;word-break:break-word}
-.msg.ok{color:var(--ok)}
-.msg.err{color:var(--err)}
-pre, .mono{
-  font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;
-  white-space:pre-wrap;word-break:break-word;color:#c8c8d0;
+button.sec{background:var(--s2);border:1px solid var(--line);color:var(--t);font-weight:550}
+button.danger{background:transparent;border:1px solid #5a3030;color:#f0a0a0}
+button:disabled{opacity:.4;cursor:not-allowed}
+.flex{display:flex;gap:.4rem;align-items:center}
+.flex>*{flex:1}
+.flex button{margin-top:0}
+.msg{font-size:.74rem;color:var(--b);margin-top:.4rem;min-height:1.05em;word-break:break-word}
+.msg.ok{color:var(--a)}.msg.err{color:var(--e)}
+.hint{font-size:.7rem;color:var(--m);margin-top:.3rem}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:.28rem .7rem;font-size:.84rem}
+.kv b{color:var(--m);font-weight:500}
+.kv span{font-variant-numeric:tabular-nums;text-align:right}
+.bar{height:.4rem;background:var(--s2);border-radius:99px;overflow:hidden;margin:.5rem 0 .2rem}
+.bar>i{display:block;height:100%;width:0;background:var(--a);border-radius:99px;transition:width .25s}
+.chip{
+  display:inline-block;margin:.15rem .25rem .15rem 0;padding:.28rem .5rem;
+  border-radius:999px;border:1px solid var(--line);background:var(--s2);
+  font-size:.74rem;cursor:pointer;color:var(--t);
 }
-.kv{display:grid;grid-template-columns:auto 1fr;gap:.2rem .65rem;font-size:.82rem}
-.kv b{color:var(--mut);font-weight:500}
-.kv span{font-variant-numeric:tabular-nums}
-.bar{height:.5rem;background:#22222a;border-radius:99px;overflow:hidden;margin:.4rem 0 .15rem}
-.bar>i{display:block;height:100%;width:0;background:var(--acc);border-radius:99px;transition:width .25s}
-.gif-item{
-  border:1px solid var(--line);border-radius:8px;padding:.5rem .55rem;
-  margin:.4rem 0;background:#101014;
+.chip:hover{border-color:var(--b)}
+.gif{
+  display:flex;flex-direction:column;gap:.35rem;
+  border-top:1px solid var(--line);padding:.55rem 0;
 }
-.gif-item .nm{font-weight:600;font-size:.86rem;word-break:break-all}
-.gif-item .sz{font-size:.7rem;color:var(--mut);margin:.15rem 0 .35rem}
-.gif-item .acts{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
-.gif-item .acts button{width:auto;margin:0;padding:.28rem .5rem;font-size:.72rem}
-.gif-item .acts input{width:auto;flex:1;min-width:5.5rem;margin:0;padding:.28rem .4rem;font-size:.75rem}
-.hint{font-size:.7rem;color:var(--mut);margin-top:.25rem}
-.wifi-chip{
-  display:inline-block;margin:.15rem .2rem .15rem 0;padding:.25rem .45rem;
-  border-radius:6px;border:1px solid var(--line);background:#101014;
-  font-size:.72rem;cursor:pointer;color:var(--txt);
+.gif:first-child{border-top:0;padding-top:0}
+.gif .nm{font-weight:600;font-size:.86rem;word-break:break-all}
+.gif .meta{font-size:.7rem;color:var(--m)}
+.gif .acts{display:flex;flex-wrap:wrap;gap:.3rem}
+.gif .acts button{width:auto;margin:0;padding:.3rem .55rem;font-size:.74rem}
+.gif .acts input{width:auto;flex:1;min-width:5rem;margin:0;padding:.3rem .4rem;font-size:.74rem}
+.mono{
+  font:11.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;
+  white-space:pre-wrap;word-break:break-word;color:#c4c4ce;
 }
-.wifi-chip:hover{border-color:var(--acc2)}
-.logbox{max-height:11rem;overflow:auto;margin-top:.35rem;padding:.4rem;background:#0a0a0c;border-radius:7px;border:1px solid var(--line)}
+.log{max-height:10rem;overflow:auto;margin-top:.4rem;padding:.45rem;
+  background:#0a0a0c;border-radius:8px;border:1px solid var(--line)}
+.empty{font-size:.8rem;color:var(--m);padding:.3rem 0}
 </style>
 <body>
-<header>
-  <h1>AgentCube</h1>
-  <div class=ip id=hdrIp>—</div>
-</header>
+<div class=top>
+  <div class=brand>
+    <h1>AgentCube</h1>
+    <div class=ip id=hdrIp>—</div>
+  </div>
+  <nav class=nav>
+    <a href=#s-status>Status</a>
+    <a href=#s-wifi>Wi‑Fi</a>
+    <a href=#s-home>Home</a>
+    <a href=#s-gifs>GIFs</a>
+    <a href=#s-token>Token</a>
+    <a href=#s-ota>OTA</a>
+    <a href=#s-sys>System</a>
+  </nav>
+</div>
 
-<nav class=tabs id=tabs role=tablist>
-  <button type=button data-tab=home class=on>Home</button>
-  <button type=button data-tab=wifi>Wi‑Fi</button>
-  <button type=button data-tab=screen>Screen</button>
-  <button type=button data-tab=gifs>GIFs</button>
-  <button type=button data-tab=system>System</button>
-</nav>
-
-<!-- HOME -->
-<div class="panel on" id=tab-home>
-  <div class=card>
+<main>
+  <!-- STATUS -->
+  <div class=card id=s-status>
     <h2>Status</h2>
     <div class=kv id=statusKv>
       <b>Wi‑Fi</b><span>—</span>
       <b>IP</b><span>—</span>
       <b>City</b><span>—</span>
-      <b>FS free</b><span>—</span>
+      <b>Storage</b><span>—</span>
+      <b>NTP</b><span>—</span>
+      <b>Rotation</b><span>—</span>
+    </div>
+    <div class=kv id=wxKv style="margin-top:.55rem">
+      <b>Today</b><span>—</span>
+      <b>Tomorrow</b><span>—</span>
     </div>
     <button type=button class=sec id=btnRefresh>Refresh</button>
     <p class=msg id=st></p>
   </div>
-  <div class=card>
-    <h2>Weather</h2>
-    <div class=kv id=wxKv>
-      <b>Now</b><span>—</span>
-      <b>Tomorrow</b><span>—</span>
-      <b>API</b><span>—</span>
-    </div>
-  </div>
-</div>
 
-<!-- WIFI -->
-<div class=panel id=tab-wifi>
-  <div class=card>
-    <h2>Network</h2>
+  <!-- WIFI -->
+  <div class=card id=s-wifi>
+    <h2>Wi‑Fi</h2>
     <button type=button class=sec id=wifiScan>Scan networks</button>
-    <div id=wifiList style="margin:.4rem 0"></div>
+    <div id=wifiList style="margin:.4rem 0 .15rem"></div>
     <label>SSID</label>
     <input id=ssid autocomplete=off>
     <label>Password</label>
@@ -131,101 +139,93 @@ pre, .mono{
     <button type=button id=wifiConn>Connect</button>
     <p class=msg id=wifiMsg></p>
   </div>
-</div>
 
-<!-- SCREEN: city, ntp, rotation -->
-<div class=panel id=tab-screen>
-  <div class=card>
-    <h2>City / weather</h2>
-    <label>City</label>
+  <!-- HOME: city, time, rotation -->
+  <div class=card id=s-home>
+    <h2>Home screen</h2>
+    <label>City (weather)</label>
     <input id=city placeholder="Lisbon, Porto, Moscow…">
     <button type=button id=citySave>Save city</button>
-    <p class=hint>Home screen shows today + tomorrow (Open‑Meteo).</p>
     <p class=msg id=wxMsg></p>
-  </div>
-  <div class=card>
-    <h2>Time (NTP)</h2>
-    <label>Server</label>
+
+    <label style="margin-top:.7rem">NTP server</label>
     <input id=ntp placeholder=pool.ntp.org>
-    <div class=row style="margin-top:.4rem">
-      <button type=button id=ntpSet>Save</button>
+    <div class=flex style="margin-top:.45rem">
+      <button type=button id=ntpSet>Save NTP</button>
       <button type=button class=sec id=ntpSync>Sync now</button>
     </div>
     <pre class=mono id=ntpBox style="margin-top:.4rem"></pre>
     <p class=msg id=ntpMsg></p>
-  </div>
-  <div class=card>
-    <h2>Rotation</h2>
-    <label>0 – 7</label>
-    <input id=rot type=number min=0 max=7 value=4>
-    <button type=button id=rotSet>Apply</button>
+
+    <label style="margin-top:.55rem">Rotation (0–7)</label>
+    <div class=flex>
+      <input id=rot type=number min=0 max=7 value=4>
+      <button type=button id=rotSet style="flex:0 0 auto;width:auto;padding:.48rem .9rem">Apply</button>
+    </div>
     <p class=msg id=rotMsg></p>
   </div>
-</div>
 
-<!-- GIFS -->
-<div class=panel id=tab-gifs>
-  <div class=card>
-    <h2>Storage</h2>
-    <div class=kv id=gifKv>
-      <b>GIFs</b><span id=gifCount>—</span>
+  <!-- GIFS -->
+  <div class=card id=s-gifs>
+    <h2>GIFs</h2>
+    <div class=kv>
+      <b>Files</b><span id=gifCount>—</span>
       <b>Used</b><span id=gifUsed>—</span>
       <b>Free</b><span id=gifFree>—</span>
     </div>
     <div class=bar><i id=gifBar></i></div>
     <p class=hint id=gifPctHint></p>
-  </div>
-  <div class=card>
-    <h2>Upload</h2>
+
+    <label>Upload</label>
     <input id=gifFile type=file accept=image/gif,.gif>
     <button type=button id=gifUp>Upload GIF</button>
-    <p class=hint>Prefer 240×240, under ~300 KB each.</p>
+    <p class=hint>Prefer 240×240, under ~300 KB</p>
     <p class=msg id=gifMsg></p>
-  </div>
-  <div class=card>
-    <h2>Library</h2>
-    <div class=row>
-      <button type=button class=sec id=gifRefresh>Refresh</button>
-      <button type=button class=sec id=gifStop>Stop play</button>
+
+    <div class=flex style="margin:.55rem 0 .2rem">
+      <h2 style="margin:0;flex:1;align-self:center">Library</h2>
+      <button type=button class=sec id=gifRefresh style="width:auto;margin:0;padding:.28rem .55rem;font-size:.72rem;flex:0">Refresh</button>
+      <button type=button class=sec id=gifStop style="width:auto;margin:0;padding:.28rem .55rem;font-size:.72rem;flex:0">Stop</button>
     </div>
     <div id=gifList></div>
   </div>
-</div>
 
-<!-- SYSTEM -->
-<div class=panel id=tab-system>
-  <div class=card>
+  <!-- TOKEN -->
+  <div class=card id=s-token>
     <h2>API token</h2>
-    <label>Bearer</label>
-    <input id=tok type=password autocomplete=off>
-    <div class=row style="margin-top:.4rem">
+    <input id=tok type=password autocomplete=off placeholder="Bearer token">
+    <div class=flex style="margin-top:.45rem">
       <button type=button id=tokSave>Save</button>
       <button type=button class=sec id=tokToggle>Show</button>
     </div>
     <p class=msg id=tokMsg></p>
   </div>
-  <div class=card>
+
+  <!-- OTA -->
+  <div class=card id=s-ota>
     <h2>OTA update</h2>
     <label>Type</label>
     <select id=otaType>
-      <option value=fw>Firmware (.bin)</option>
-      <option value=fs>Filesystem LittleFS</option>
+      <option value=fw>Firmware</option>
+      <option value=fs>Filesystem (LittleFS)</option>
     </select>
     <label>File</label>
     <input id=otaFile type=file accept=.bin>
-    <button type=button id=otaGo>Upload &amp; flash</button>
+    <button type=button id=otaGo>Flash</button>
     <p class=msg id=otaMsg></p>
   </div>
-  <div class=card>
-    <h2>Device</h2>
-    <div class=row>
-      <button type=button id=reboot>Reboot</button>
+
+  <!-- SYSTEM -->
+  <div class=card id=s-sys>
+    <h2>System</h2>
+    <div class=flex>
+      <button type=button class=danger id=reboot>Reboot</button>
       <button type=button class=sec id=logsGet>Logs</button>
     </div>
-    <div class="mono logbox" id=logBox></div>
+    <div class="mono log" id=logBox></div>
     <p class=msg id=sysMsg></p>
   </div>
-</div>
+</main>
 
 <script>
 const K='agentcube_tok';
@@ -247,15 +247,6 @@ function setKv(el, rows){
   });
 }
 
-/* tabs */
-document.querySelectorAll('#tabs button').forEach(btn=>{
-  btn.onclick=()=>{
-    document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===btn));
-    document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='tab-'+btn.dataset.tab));
-    if(btn.dataset.tab==='gifs') loadGifs().catch(()=>{});
-  };
-});
-
 async function api(path,opt={}){
   const h=Object.assign({'Authorization':'Bearer '+tok()},opt.headers||{});
   if(opt.json){h['Content-Type']='application/json';opt.body=JSON.stringify(opt.json)}
@@ -267,7 +258,6 @@ async function api(path,opt={}){
 }
 
 async function refresh(){
-  $('st').textContent=tok()?'':'optional token';
   try{
     const w=await api('/api/v1/wifi/status');
     const n=await api('/api/v1/ntp/status').catch(()=>({}));
@@ -278,26 +268,24 @@ async function refresh(){
     if(r.rotation!=null)$('rot').value=r.rotation;
     const ip=w.ip||'—';
     $('hdrIp').textContent=ip;
-    let free='—', used='—';
+    let storage='—';
     try{
       const g=await api('/api/v1/gif');
-      free=fmtBytes(g.freeBytes)+' / '+fmtBytes(g.totalBytes);
-      used=fmtBytes(g.usedBytes)+' ('+(g.usedPercent??'—')+'%)';
+      storage=fmtBytes(g.freeBytes)+' free · '+fmtBytes(g.usedBytes)+' used';
     }catch(e){}
     setKv($('statusKv'),[
       ['Wi‑Fi', (w.connected?'online':'offline')+(w.ssid?' · '+w.ssid:'')],
       ['IP', ip],
       ['City', wc.city||'—'],
-      ['FS free', free],
-      ['FS used', used],
+      ['Storage', storage],
       ['NTP', n.lastStatus||n.lastOk||'—'],
       ['Rotation', r.rotation??'—'],
     ]);
     setKv($('wxKv'),[
-      ['Now', wx.has_data?`${Number(wx.today_temp).toFixed(0)}°C  ${wx.today_label||''}`:'—'],
-      ['Tomorrow', wx.has_data?`${Number(wx.tomorrow_min).toFixed(0)}–${Number(wx.tomorrow_max).toFixed(0)}°C  ${wx.tomorrow_label||''}`:'—'],
-      ['API', wx.status||'—'],
+      ['Today', wx.has_data?`${Number(wx.today_temp).toFixed(0)}°  ${wx.today_label||''}`:'—'],
+      ['Tomorrow', wx.has_data?`${Number(wx.tomorrow_min).toFixed(0)}–${Number(wx.tomorrow_max).toFixed(0)}°  ${wx.tomorrow_label||''}`:'—'],
     ]);
+    setMsg($('st'),'');
   }catch(e){
     setMsg($('st'), e.message, 0);
   }
@@ -313,29 +301,29 @@ async function loadGifs(){
   $('gifUsed').textContent=fmtBytes(used)+' / '+fmtBytes(total)+' ('+pct+'%)';
   $('gifFree').textContent=fmtBytes(free);
   $('gifBar').style.width=Math.min(100,Math.max(0,pct))+'%';
-  $('gifBar').style.background=pct>90?'#c44':pct>70?'#c94':'var(--acc)';
-  $('gifPctHint').textContent=pct>=90?'Storage almost full':(pct>=70?'Getting full — delete unused GIFs':'');
+  $('gifBar').style.background=pct>90?'#c44':pct>70?'#c94':'var(--a)';
+  $('gifPctHint').textContent=pct>=90?'Almost full':(pct>=70?'Getting full':'');
 
   const el=$('gifList');el.innerHTML='';
   const files=d.files||[];
   if(!files.length){
-    el.innerHTML='<p class=hint>No GIFs yet.</p>';
+    el.innerHTML='<p class=empty>No GIFs yet</p>';
     return;
   }
   files.forEach(f=>{
-    const box=document.createElement('div');box.className='gif-item';
+    const box=document.createElement('div');box.className='gif';
     const nm=document.createElement('div');nm.className='nm';nm.textContent=f.name||'?';
-    const sz=document.createElement('div');sz.className='sz';sz.textContent=fmtBytes(f.size);
+    const meta=document.createElement('div');meta.className='meta';meta.textContent=fmtBytes(f.size);
     const acts=document.createElement('div');acts.className='acts';
-    const play=document.createElement('button');play.type='button';play.className='sec';play.textContent='Play';
+    const play=document.createElement('button');play.type='button';play.textContent='Play';
     play.onclick=async()=>{try{await api('/api/v1/gif/play',{method:'POST',json:{name:f.name}});setMsg($('gifMsg'),'Playing '+f.name,1)}catch(e){setMsg($('gifMsg'),e.message,0)}};
     const del=document.createElement('button');del.type='button';del.className='sec';del.textContent='Delete';
     del.onclick=async()=>{
       if(!confirm('Delete '+f.name+'?'))return;
-      try{await api('/api/v1/gif',{method:'DELETE',json:{name:f.name}});setMsg($('gifMsg'),'Deleted',1);loadGifs();refresh()}catch(e){setMsg($('gifMsg'),e.message,0)}
+      try{await api('/api/v1/gif',{method:'DELETE',json:{name:f.name}});setMsg($('gifMsg'),'Deleted',1);loadGifs()}catch(e){setMsg($('gifMsg'),e.message,0)}
     };
-    const renIn=document.createElement('input');renIn.type='text';renIn.value=f.name||'';
-    const ren=document.createElement('button');ren.type='button';ren.textContent='Rename';
+    const renIn=document.createElement('input');renIn.type='text';renIn.value=f.name||'';renIn.placeholder='new name';
+    const ren=document.createElement('button');ren.type='button';ren.className='sec';ren.textContent='Rename';
     ren.onclick=async()=>{
       let to=renIn.value.trim();
       if(!to)return setMsg($('gifMsg'),'Enter name',0);
@@ -343,7 +331,7 @@ async function loadGifs(){
       try{await api('/api/v1/gif/rename',{method:'POST',json:{from:f.name,to}});setMsg($('gifMsg'),'Renamed',1);loadGifs()}catch(e){setMsg($('gifMsg'),e.message,0)}
     };
     acts.append(play,del,renIn,ren);
-    box.append(nm,sz,acts);
+    box.append(nm,meta,acts);
     el.append(box);
   });
 }
@@ -363,12 +351,12 @@ $('wifiScan').onclick=async()=>{
     const nets=await api('/api/v1/wifi/scan');
     const el=$('wifiList');el.innerHTML='';
     (nets||[]).forEach(n=>{
-      const b=document.createElement('button');b.type='button';b.className='wifi-chip';
+      const b=document.createElement('button');b.type='button';b.className='chip';
       b.textContent=(n.ssid||'?')+'  '+n.rssi;
       b.onclick=()=>{$('ssid').value=n.ssid||''};
       el.append(b);
     });
-    if(!(nets||[]).length)el.textContent='No networks';
+    if(!(nets||[]).length)el.innerHTML='<p class=empty>No networks</p>';
   }catch(e){setMsg($('wifiMsg'),e.message,0)}
 };
 $('wifiConn').onclick=async()=>{
@@ -378,7 +366,7 @@ $('wifiConn').onclick=async()=>{
   }catch(e){setMsg($('wifiMsg'),e.message,0)}
 };
 $('rotSet').onclick=async()=>{
-  try{await api('/api/v1/display/rotation',{method:'POST',json:{rotation:+$('rot').value}});setMsg($('rotMsg'),'Applied',1)}catch(e){setMsg($('rotMsg'),e.message,0)}
+  try{await api('/api/v1/display/rotation',{method:'POST',json:{rotation:+$('rot').value}});setMsg($('rotMsg'),'Applied',1);refresh()}catch(e){setMsg($('rotMsg'),e.message,0)}
 };
 $('citySave').onclick=async()=>{
   try{
@@ -393,16 +381,16 @@ $('ntpSet').onclick=async()=>{
   try{await api('/api/v1/ntp/config',{method:'POST',json:{ntp_server:$('ntp').value||'pool.ntp.org'}});setMsg($('ntpMsg'),'Saved',1)}catch(e){setMsg($('ntpMsg'),e.message,0)}
 };
 $('ntpSync').onclick=async()=>{
-  try{const j=await api('/api/v1/ntp/sync',{method:'POST'});$('ntpBox').textContent=JSON.stringify(j,null,0);setMsg($('ntpMsg'),'Synced',1)}catch(e){setMsg($('ntpMsg'),e.message,0)}
+  try{const j=await api('/api/v1/ntp/sync',{method:'POST'});$('ntpBox').textContent=JSON.stringify(j);setMsg($('ntpMsg'),'Synced',1)}catch(e){setMsg($('ntpMsg'),e.message,0)}
 };
 $('gifUp').onclick=async()=>{
   const f=$('gifFile').files[0];if(!f)return setMsg($('gifMsg'),'Choose a file',0);
   const fd=new FormData();fd.append('upload',f,f.name);
-  setMsg($('gifMsg'),'Uploading '+f.name+' ('+fmtBytes(f.size)+')…');
+  setMsg($('gifMsg'),'Uploading…');
   try{
     const r=await fetch('/api/v1/gif',{method:'POST',headers:{Authorization:'Bearer '+tok()},body:fd});
     const j=await r.json();if(!r.ok||j.status==='error')throw new Error(j.message||r.status);
-    setMsg($('gifMsg'),'Uploaded',1);$('gifFile').value='';loadGifs();refresh();
+    setMsg($('gifMsg'),'Uploaded',1);$('gifFile').value='';loadGifs();
   }catch(e){setMsg($('gifMsg'),e.message,0)}
 };
 $('gifStop').onclick=async()=>{try{await api('/api/v1/gif/stop',{method:'POST'});setMsg($('gifMsg'),'Stopped',1)}catch(e){setMsg($('gifMsg'),e.message,0)}};
@@ -417,7 +405,10 @@ $('otaGo').onclick=()=>{
   x.onerror=()=>setMsg($('otaMsg'),'Network error',0);
   setMsg($('otaMsg'),'Uploading…');x.send(fd);
 };
-$('reboot').onclick=async()=>{try{await api('/api/v1/reboot',{method:'POST'});setMsg($('sysMsg'),'Rebooting…',1)}catch(e){setMsg($('sysMsg'),e.message,0)}};
+$('reboot').onclick=async()=>{
+  if(!confirm('Reboot cube?'))return;
+  try{await api('/api/v1/reboot',{method:'POST'});setMsg($('sysMsg'),'Rebooting…',1)}catch(e){setMsg($('sysMsg'),e.message,0)}
+};
 $('logsGet').onclick=async()=>{try{const j=await api('/api/v1/logs');$('logBox').textContent=(j.logs||[]).join('\n')||'(empty)'}catch(e){setMsg($('sysMsg'),e.message,0)}};
 
 refresh();

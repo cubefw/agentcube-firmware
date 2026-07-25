@@ -53,6 +53,7 @@ static void otaHandleWrite(HTTPUpload& upload);
 static void otaHandleEnd(HTTPUpload& upload, int mode);
 static void otaHandleAborted(HTTPUpload& upload);
 void handleDeleteGif(Webserver* webserver);
+void handleGifStatus(Webserver* webserver);
 
 static constexpr int WIFI_CONNECT_TIMEOUT_MS = 15000;
 static constexpr size_t NTP_CONFIG_DOC_SIZE = 512;
@@ -167,6 +168,7 @@ void registerApiEndpoints(Webserver* webserver) {
     // @openapi {post} /gif/stop version=v1 group=GIF summary="Stop GIF playback" requiresAuth=true
     // responses=200:application/json,401:application/json
     webserver->raw().on("/api/v1/gif/stop", HTTP_POST, [webserver]() { handleStopGif(webserver); });
+    webserver->raw().on("/api/v1/gif/status", HTTP_GET, [webserver]() { handleGifStatus(webserver); });
 
     // @openapi {delete} /gif version=v1 group=GIF summary="Delete a GIF by name" requiresAuth=true
     // requestBody=application/json requestBodySchema=name:string example={"name":"animation.gif"}
@@ -1163,19 +1165,26 @@ void handlePlayGif(Webserver* webserver) {
         return;
     }
 
-    bool playOk = DisplayManager::playGifFullScreen(foundPath);
+    // Non-blocking: queue play; decode starts in main loop after HTTP closes
+    DisplayManager::requestPlayGif(foundPath);
 
     JsonDocument resp;
-
-    resp["status"] = playOk ? "playing" : "error";
+    resp["status"] = "queued";
     resp["file"] = foundPath;
+    resp["heap"] = static_cast<int>(ESP.getFreeHeap());
+    resp["maxblk"] = static_cast<int>(ESP.getMaxFreeBlockSize());
+    resp["playing"] = DisplayManager::isGifPlaying();
+    resp["last_error"] = DisplayManager::gifLastError();
+    resp["message"] = "playback starts after HTTP response";
 
     String jsonOut;
-
     serializeJson(resp, jsonOut);
 
     setCorsHeaders(webserver);
+    webserver->raw().sendHeader("Connection", "close");
     webserver->raw().send(HTTP_CODE_OK, "application/json", jsonOut);
+    webserver->raw().client().flush();
+    webserver->raw().client().stop();
 }
 
 /**
@@ -1197,6 +1206,23 @@ void handleStopGif(Webserver* webserver) {
     String jsonOut;
     serializeJson(resp, jsonOut);
 
+    setCorsHeaders(webserver);
+    webserver->raw().send(HTTP_CODE_OK, "application/json", jsonOut);
+}
+
+void handleGifStatus(Webserver* webserver) {
+    if (!requireBearerToken(webserver)) {
+        return;
+    }
+    JsonDocument resp;
+    resp["playing"] = DisplayManager::isGifPlaying();
+    resp["frames"] = DisplayManager::gifFrameCount();
+    resp["path"] = DisplayManager::gifCurrentPath();
+    resp["error"] = DisplayManager::gifLastError();
+    resp["heap"] = static_cast<int>(ESP.getFreeHeap());
+    resp["maxblk"] = static_cast<int>(ESP.getMaxFreeBlockSize());
+    String jsonOut;
+    serializeJson(resp, jsonOut);
     setCorsHeaders(webserver);
     webserver->raw().send(HTTP_CODE_OK, "application/json", jsonOut);
 }

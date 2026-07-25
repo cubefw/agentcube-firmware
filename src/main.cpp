@@ -181,9 +181,13 @@ void setup() {
     StreamServer::begin();
     WeatherService::begin();
 
-    // enable watchdog before going to loop()
-    // 2 seconds should be way more than the main loop needs to do stuff
-    EspClass::wdtEnable(WDTO_2S);
+    // Allocate AnimatedGIF while heap is still large (~14KB). Later Play only
+    // opens files; if we wait, free heap falls to ~4KB and play used to no-op.
+    DisplayManager::warmGifDecoder();
+
+    // Soft WDT is fixed by the core; call restarts it (timeout arg ignored on ESP8266)
+    EspClass::wdtEnable(WDTO_8S);
+    EspClass::wdtFeed();
 }
 
 void loop() {
@@ -216,7 +220,10 @@ void loop() {
         ntpClient->loop();
     }
 
-    WeatherService::loop();
+    // Skip weather HTTP while GIF plays (heap + SPI contention)
+    if (!DisplayManager::isGifPlaying()) {
+        WeatherService::loop();
+    }
 
     // After 5s without frames → home (clock + weather + IP)
     static bool streamWasActive = false;
@@ -229,22 +236,24 @@ void loop() {
         return String("0.0.0.0");
     };
 
-    if (streamWasActive && !streamActive) {
+    // Always service GIF queue / frames (must not be gated on streamActive)
+    DisplayManager::update();
+
+    if (streamWasActive && !streamActive && !DisplayManager::isGifPlaying()) {
         DisplayManager::drawHomeScreen(homeIp());
         lastHomeRedrawMs = millis();
         Logger::info("Stream idle → home screen", "Global");
     }
     streamWasActive = streamActive;
 
-    // Refresh home every 30s while idle (clock); immediately when weather updates
-    if (!streamActive) {
+    // Refresh home every 30s while idle (not during GIF or ACSP)
+    if (!streamActive && !DisplayManager::isGifPlaying()) {
         const unsigned long nowHome = millis();
         const bool wxUpd = WeatherService::takeUpdated();
         if (wxUpd || (nowHome - lastHomeRedrawMs >= 30000UL)) {
             DisplayManager::drawHomeScreen(homeIp());
             lastHomeRedrawMs = nowHome;
         }
-        DisplayManager::update();
     }
 
     static unsigned long last_free_heap_log = 0;

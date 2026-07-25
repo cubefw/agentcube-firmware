@@ -48,7 +48,17 @@ class DisplayManager {
     static void drawLoadingBar(float progress, int yPos = 180, int barWidth = 200, int barHeight = 20,
                                uint16_t fgColor = 0x07E0, uint16_t bgColor = 0x39E7);
     static bool playGifFullScreen(const String& path, uint32_t timeMs = 0);
+    /** Queue GIF play for main loop (non-blocking HTTP). */
+    static void requestPlayGif(const String& path);
+    /** No-op keep: decoder is static BSS now. */
+    static bool warmGifDecoder();
     static bool stopGif();
+    static bool isGifPlaying();
+    static const char* gifLastError();
+    static int gifFrameCount();
+    static String gifCurrentPath();
     static void update();
     static void clearScreen();
+    /** Brief on-screen message (debug / GIF errors). */
+    static void showMessage(const String& msg, uint16_t color = LCD_WHITE);
 };

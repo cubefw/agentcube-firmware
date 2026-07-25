@@ -28,10 +28,14 @@
 #include "config/ConfigManager.h"
 #include "display/Gif.h"
 #include "weather/WeatherService.h"
+#include "web/StreamServer.h"
 #include <ctime>
 #include <cstdio>
 
 static Gif* g_gif = nullptr;
+static String g_pendingGifPath;
+static bool g_hasPendingGif = false;
+static uint32_t g_pendingGifAtMs = 0;
 
 extern ConfigManager configManager;
 
@@ -696,71 +700,133 @@ void DisplayManager::drawLoadingBar(float progress, int yPos, int barWidth, int 
  * @param timeMs Duration to play the GIF in milliseconds (0 = play full GIF)
  * @return true if played successfully, false on error
  */
-auto DisplayManager::playGifFullScreen(const String& path, uint32_t timeMs) -> bool {
-    if (g_gif == nullptr) {
-        g_gif = new Gif();
-        if (g_gif == nullptr) {
-            Logger::error("Failed to allocate GIF decoder", "DisplayManager");
-            return false;
-        }
-    }
+// Lifetime instance in BSS: embeds AnimatedGIF (~14KB) — no heap new()
+static Gif s_gif;
 
+auto DisplayManager::showMessage(const String& msg, uint16_t color) -> void {
+    g_lcd.fillScreen(LCD_BLACK);
+    g_lcd.setTextColor(color, LCD_BLACK);
+    g_lcd.setTextSize(1);
+    g_lcd.setCursor(8, 100);
+    g_lcd.print(msg);
+}
+
+auto DisplayManager::warmGifDecoder() -> bool {
+    g_gif = &s_gif;
+    StreamServer::releaseBuffers();
+    return s_gif.begin();
+}
+
+void DisplayManager::requestPlayGif(const String& path) {
+    g_pendingGifPath = path;
+    g_hasPendingGif = true;
+    // Short settle so TCP ACK of HTTP response can finish
+    g_pendingGifAtMs = millis() + 80;
+    Logger::info((String("GIF queued: ") + path).c_str(), "DisplayManager");
+}
+
+auto DisplayManager::playGifFullScreen(const String& path, uint32_t timeMs) -> bool {
+    StreamServer::pauseForGif();
+    yield();
+    EspClass::wdtFeed();
+
+    g_gif = &s_gif;
     g_gif->stop();
+    yield();
+    EspClass::wdtFeed();
 
     if (!g_gif->begin()) {
+        showMessage("GIF begin fail", LCD_RED);
+        Logger::error("GIF begin failed", "DisplayManager");
         return false;
     }
-
-    DisplayManager::clearScreen();
 
     g_gif->setLoopEnabled(timeMs == 0);
 
+    // Open before clear — if open fails, keep previous screen + show error
     const bool started = g_gif->playOne(path);
+    EspClass::wdtFeed();
     if (!started) {
+        const String err = String("GIF: ") + g_gif->lastError() + " " + path;
+        showMessage(err, LCD_RED);
+        Logger::error(err.c_str(), "DisplayManager");
         return false;
     }
+
+    // Black only after open OK, then first frame(s)
+    clearScreen();
+    yield();
+    EspClass::wdtFeed();
+
+    // Decode several frames now so something is visible immediately
+    for (int i = 0; i < 3 && g_gif->isPlaying(); i++) {
+        g_gif->update();
+        yield();
+        EspClass::wdtFeed();
+    }
+
+    Logger::info((String("GIF playing frames=") + String(g_gif->frameCount()) + " " + path + " err=" +
+                  g_gif->lastError())
+                     .c_str(),
+                 "DisplayManager");
 
     if (timeMs == 0) {
         return true;
     }
 
-    const uint32_t startMs = millis();
-    const uint32_t endMs = startMs + timeMs;
-
+    const uint32_t endMs = millis() + timeMs;
     while (g_gif->isPlaying() && static_cast<int32_t>(millis() - endMs) < 0) {
         g_gif->update();
         yield();
+        EspClass::wdtFeed();
     }
-
     if (g_gif->isPlaying()) {
         g_gif->stop();
     }
-
     return true;
 }
 
-/**
- * @brief Stop GIF playback if playing
- *
- * @return true
- */
 auto DisplayManager::stopGif() -> bool {
     if (g_gif != nullptr) {
         g_gif->stop();
     }
-    // Do NOT clearScreen() here — ACSP frame stream calls stopGif every
-    // connection/frame path; wiping to black caused a visible flash between frames.
-    // Callers that need a blank panel should call clearScreen() explicitly.
     return true;
 }
-/**
- * @brief Update the GIF decoder (should be called regularly in loop)
- *
- * @return void
- */
+
+auto DisplayManager::isGifPlaying() -> bool {
+    return g_gif != nullptr && g_gif->isPlaying();
+}
+
+auto DisplayManager::gifLastError() -> const char* {
+    return g_gif != nullptr ? g_gif->lastError() : "";
+}
+
+auto DisplayManager::gifFrameCount() -> int {
+    return g_gif != nullptr ? g_gif->frameCount() : 0;
+}
+
+auto DisplayManager::gifCurrentPath() -> String {
+    return g_gif != nullptr ? g_gif->currentPath() : String();
+}
+
 auto DisplayManager::update() -> void {
-    if (g_gif != nullptr) {
+    if (g_hasPendingGif && static_cast<int32_t>(millis() - g_pendingGifAtMs) >= 0) {
+        g_hasPendingGif = false;
+        const String path = g_pendingGifPath;
+        g_pendingGifPath = "";
+        playGifFullScreen(path, 0);
+        yield();
+        EspClass::wdtFeed();
+        return;
+    }
+    if (g_gif != nullptr && g_gif->isPlaying()) {
+        // 2 frames/tick — smoother without starving WiFi
         g_gif->update();
+        if (g_gif->isPlaying()) {
+            g_gif->update();
+        }
+        yield();
+        EspClass::wdtFeed();
     }
 }
 

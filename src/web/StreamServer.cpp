@@ -34,12 +34,24 @@ static AcspHeader s_hdr{};
 static uint8_t s_hdrBuf[ACSP_HEADER_SIZE];
 static size_t s_hdrGot = 0;
 
-// Back buffer: full logical frame lives here until present. Panel unchanged until then.
-// 80×80×2 = 12800 B — fits ESP8266; integer 3× → 240. (120×120 is too big for Wi‑Fi heap.)
+// Back buffer: allocated only while streaming (not static) so GIF play can use heap.
+// 80×80×2 = 12800 B; 3× → 240 on present.
 static constexpr size_t PRESENT_MAX = 80 * 80 * 2;  // 12800
-static uint8_t s_present[PRESENT_MAX];
+static uint8_t* s_present = nullptr;
 static size_t s_fillNeed = 0;
 static size_t s_fillGot = 0;
+
+static auto ensurePresentBuf() -> bool {
+    if (s_present != nullptr) {
+        return true;
+    }
+    s_present = static_cast<uint8_t*>(malloc(PRESENT_MAX));
+    if (s_present == nullptr) {
+        Logger::error("ACSP present malloc failed", "Stream");
+        return false;
+    }
+    return true;
+}
 
 // Fallback strip if someone sends > PRESENT_MAX (should not from our clients)
 static constexpr uint16_t FALLBACK_ROWS = 12;
@@ -277,6 +289,13 @@ static auto handleHeader(const AcspHeader& hdr) -> bool {
             s_fallback = (expect > PRESENT_MAX);
             s_fillGot = 0;
 
+            if (!ensurePresentBuf()) {
+                s_fillNeed = hdr.payload_len;
+                s_fillGot = 0;
+                s_state = (s_fillNeed > 0) ? TcpState::DrainPayload : TcpState::WaitHeader;
+                return true;
+            }
+
             if (!s_fallback) {
                 // Atomic path: buffer then present (old image stays until present)
                 s_fillNeed = expect;
@@ -334,6 +353,24 @@ auto StreamServer::active() -> bool {
         return false;
     }
     return (millis() - s_lastActivityMs) < STREAM_IDLE_MS;
+}
+
+void StreamServer::releaseBuffers() {
+    if (s_present != nullptr) {
+        free(s_present);
+        s_present = nullptr;
+        Logger::info("ACSP present buffer freed", "Stream");
+    }
+}
+
+void StreamServer::pauseForGif() {
+    if (s_client) {
+        s_client.stop();
+    }
+    resetTcpParse();
+    s_lastActivityMs = 0;  // leave stream-active mode so home/GIF can run
+    s_gifStopped = false;
+    releaseBuffers();
 }
 
 void StreamServer::resetTcpParse() {
@@ -517,6 +554,9 @@ void StreamServer::serviceUdp() {
     }
     const size_t plen = static_cast<size_t>(packetSize) - ACSP_HEADER_SIZE;
     if (plen > PRESENT_MAX || plen != static_cast<size_t>(hdr.w) * hdr.h * 2U) {
+        return;
+    }
+    if (!ensurePresentBuf()) {
         return;
     }
     if (s_udp.read(s_present, plen) != static_cast<int>(plen)) {
